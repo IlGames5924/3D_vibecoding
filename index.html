@@ -69,6 +69,27 @@
         const { PointerLockControls } = await import(base + 'three@0.172.0/examples/jsm/controls/PointerLockControls.js/+esm');
         const CANNON = await import(base + 'cannon-es@0.20.0/+esm');
 
+        // Процедурный звук (Web Audio API)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playTone(f1, f2, dur, type = 'sine', vol = 0.15) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(f1, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), audioCtx.currentTime + dur);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + dur);
+        }
+        const sfx = {
+            grab: () => playTone(260, 580, 0.14, 'sine', 0.15),
+            drop: () => playTone(420, 180, 0.12, 'sine', 0.12),
+            punt: () => { playTone(160, 45, 0.28, 'sawtooth', 0.25); playTone(520, 120, 0.18, 'triangle', 0.18); },
+            spawn: () => playTone(380, 760, 0.16, 'triangle', 0.14),
+            hit: (v) => playTone(110 + Math.random() * 50, 35, 0.09, 'triangle', Math.min(0.22, v * 0.015))
+        };
+
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x87CEEB);
         scene.fog = new THREE.FogExp2(0x87CEEB, 0.0045);
@@ -106,7 +127,7 @@
         scene.add(floorMesh);
         world.addBody(new CANNON.Body({ mass: 0, material: defMat, shape: new CANNON.Box(new CANNON.Vec3(120, 1, 120)), position: new CANNON.Vec3(0, -1, 0) }));
         const objects = [], meshMap = new Map();
-        function spawnObject(type, pos) {
+        function spawnObject(type, pos, playSnd = false) {
             const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(`hsl(${Math.random() * 360}, 70%, 55%)`), roughness: 0.45 });
             let geo, shape, mass = 4;
             if (type === 'cube') { geo = new THREE.BoxGeometry(1.2, 1.2, 1.2); shape = new CANNON.Box(new CANNON.Vec3(0.6, 0.6, 0.6)); }
@@ -120,10 +141,16 @@
             scene.add(mesh);
 
             const body = new CANNON.Body({ mass, material: defMat, shape, position: new CANNON.Vec3(pos.x, pos.y, pos.z), angularDamping: 0.15 });
+            let lastHit = 0;
+            body.addEventListener('collide', (e) => {
+                const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
+                if (v > 2.2 && performance.now() - lastHit > 90) { lastHit = performance.now(); sfx.hit(v); }
+            });
             world.addBody(body);
 
             const item = { mesh, body };
             objects.push(item); meshMap.set(mesh, item);
+            if (playSnd) sfx.spawn();
         }
 
         const types = ['cube', 'big_cube', 'sphere', 'cylinder', 'plank'];
@@ -147,9 +174,23 @@
         const pauseEl = document.getElementById('pause'), spawnEl = document.getElementById('spawn-menu'), crossEl = document.getElementById('crosshair');
         let menuOpen = false;
 
-        document.getElementById('play-btn').onclick = () => controls.lock();
+        document.getElementById('play-btn').onclick = () => { if (audioCtx.state === 'suspended') audioCtx.resume(); controls.lock(); };
         controls.addEventListener('lock', () => { pauseEl.style.display = spawnEl.style.display = 'none'; menuOpen = false; });
-        controls.addEventListener('unlock', () => { release(); if (!menuOpen) pauseEl.style.display = 'flex'; });
+        controls.addEventListener('unlock', () => {
+            release();
+            document.body.style.cursor = 'auto';
+            if (!menuOpen) pauseEl.style.display = 'flex';
+        });
+
+        // Усиленная защита от зависания скрытого курсора в Chromium
+        const forceUnlock = () => {
+            if (document.pointerLockElement) document.exitPointerLock();
+            document.body.style.cursor = 'auto';
+        };
+        window.addEventListener('beforeunload', forceUnlock);
+        window.addEventListener('pagehide', forceUnlock);
+        window.addEventListener('blur', forceUnlock);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) forceUnlock(); });
 
         function toggleMenu() {
             if (!controls.isLocked && !menuOpen) return;
@@ -162,7 +203,7 @@
             const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
             const p = camera.position.clone().add(dir.multiplyScalar(4));
             if (p.y < 1.2) p.y = 1.2;
-            spawnObject(b.dataset.type, p);
+            spawnObject(b.dataset.type, p, true);
             menuOpen = false; spawnEl.style.display = 'none'; controls.lock();
         });
 
@@ -170,8 +211,12 @@
         beam.visible = false; scene.add(beam);
         let grabbed = null, holdDist = 4;
 
-        function release() {
-            if (grabbed) { grabbed.body.angularDamping = 0.15; grabbed = null; }
+        function release(silent = false) {
+            if (grabbed) {
+                grabbed.body.angularDamping = 0.15;
+                grabbed = null;
+                if (!silent) sfx.drop();
+            }
             beam.visible = false; crossEl.classList.remove('active');
         }
 
@@ -193,20 +238,25 @@
                     holdDist = Math.max(2.5, Math.min(hits[0].distance, 7));
                     grabbed.body.angularDamping = 0.92;
                     beam.visible = true; crossEl.classList.add('active');
+                    sfx.grab();
                 }
             } else if (e.button === 2 && grabbed) {
                 const body = grabbed.body, dir = new THREE.Vector3();
-                camera.getWorldDirection(dir); release();
-                body.velocity.set(dir.x * 28, dir.y * 28 + 3, dir.z * 28);
+                camera.getWorldDirection(dir); release(true);
+                body.velocity.set(dir.x * 26, dir.y * 26 + 3, dir.z * 26);
+                sfx.punt();
             }
         };
         onmouseup = (e) => { if (e.button === 0) release(); };
         onwheel = (e) => { if (grabbed) holdDist = Math.max(2.2, Math.min(holdDist - e.deltaY * 0.003, 10)); };
 
         const clock = new THREE.Clock(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
+        let stepTimer = 0;
+
         function animate() {
             requestAnimationFrame(animate);
             const dt = Math.min(clock.getDelta(), 0.05);
+            let isSprinting = false;
 
             if (controls.isLocked) {
                 camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
@@ -214,11 +264,26 @@
                 move.set(0, 0, 0);
                 if (keys.KeyW) move.add(fwd); if (keys.KeyS) move.sub(fwd);
                 if (keys.KeyD) move.add(right); if (keys.KeyA) move.sub(right);
-                if (move.lengthSq() > 0) move.normalize();
-                const spd = keys.ShiftLeft || keys.ShiftRight ? 14.5 : 8;
+                const moving = move.lengthSq() > 0;
+                if (moving) move.normalize();
+
+                isSprinting = moving && (keys.ShiftLeft || keys.ShiftRight);
+                const spd = isSprinting ? 11.0 : 7.5;
                 player.velocity.x = move.x * spd; player.velocity.z = move.z * spd;
+
+                if (moving && canJump) {
+                    stepTimer += dt * (isSprinting ? 12 : 8);
+                    if (stepTimer > Math.PI) { stepTimer = 0; playTone(95, 45, 0.06, 'sine', isSprinting ? 0.08 : 0.04); }
+                }
             } else {
                 player.velocity.x *= 0.85; player.velocity.z *= 0.85;
+            }
+
+            // Плавное расширение поля зрения (FOV) при беге
+            const targetFov = isSprinting ? 85 : 75;
+            if (Math.abs(camera.fov - targetFov) > 0.05) {
+                camera.fov += (targetFov - camera.fov) * 8 * dt;
+                camera.updateProjectionMatrix();
             }
 
             if (grabbed) {
@@ -235,7 +300,8 @@
             }
 
             world.step(1 / 60, dt, 3);
-            camera.position.set(player.position.x, player.position.y + 1.6, player.position.z);
+            const bobY = isSprinting ? Math.sin(stepTimer * 2) * 0.05 : 0;
+            camera.position.set(player.position.x, player.position.y + 1.6 + bobY, player.position.z);
 
             for (const o of objects) {
                 o.mesh.position.copy(o.body.position); o.mesh.quaternion.copy(o.body.quaternion);
