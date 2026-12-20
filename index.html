@@ -3,20 +3,6 @@
 <head>
     <meta charset="UTF-8">
     <title>3D Sandbox</title>
-    <script>
-        const cdn = 'https://' + 'unpkg.com/';
-        const map = {
-            imports: {
-                "three": cdn + "three@0.172.0/build/three.module.js",
-                "three/addons/": cdn + "three@0.172.0/examples/jsm/",
-                "cannon-es": cdn + "cannon-es@0.20.0/dist/cannon-es.js"
-            }
-        };
-        const im = document.createElement('script');
-        im.type = 'importmap';
-        im.textContent = JSON.stringify(map);
-        document.currentScript.after(im);
-    </script>
     <style>
         * { box-sizing: border-box; user-select: none; margin: 0; padding: 0; }
         body, html { width: 100%; height: 100%; overflow: hidden; font-family: sans-serif; background: #87CEEB; }
@@ -78,9 +64,10 @@
         </div>
     </div>
     <script type="module">
-        import * as THREE from 'three';
-        import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
-        import * as CANNON from 'cannon-es';
+        const base = 'https://' + 'cdn.jsdelivr.net/npm/';
+        const THREE = await import(base + 'three@0.172.0/+esm');
+        const { PointerLockControls } = await import(base + 'three@0.172.0/examples/jsm/controls/PointerLockControls.js/+esm');
+        const CANNON = await import(base + 'cannon-es@0.20.0/+esm');
 
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x87CEEB);
