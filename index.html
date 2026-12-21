@@ -28,17 +28,16 @@
         #play-btn { margin-top: 20px; padding: 12px 42px; font-size: 18px; font-weight: bold; background: #2563eb; color: #fff; border: none; border-radius: 8px; cursor: pointer; }
         .spawn-box { background: rgba(20, 27, 38, 0.94); border: 1px solid rgba(255,255,255,0.2); padding: 20px; border-radius: 14px; width: 520px; max-width: 92%; }
         .spawn-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
-        .spawn-item, .util-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 12px 6px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 12.5px; }
+        .spawn-item, .util-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 11px 6px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 12px; }
         .spawn-item:hover, .util-btn:hover { background: rgba(56, 189, 248, 0.3); border-color: #38bdf8; }
-        .util-row { display: flex; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.15); }
-        .util-btn { flex: 1; background: rgba(239, 68, 68, 0.25); border-color: rgba(239, 68, 68, 0.5); }
-        .util-btn.sky { background: rgba(168, 85, 247, 0.25); border-color: rgba(168, 85, 247, 0.5); }
+        .util-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.15); }
+        .util-btn.danger { background: rgba(239, 68, 68, 0.25); border-color: rgba(239, 68, 68, 0.5); }
     </style>
 </head>
 <body>
     <div id="crosshair"></div>
     <div id="hud">
-        <div><span class="key">WASD</span> Ходьба | <span class="key">Shift</span> Бег | <span class="key">Space</span> Прыжок | <span class="key">V</span> Полёт | <span class="key">F</span> Фонарь | <span class="key">Q</span> Меню</div>
+        <div><span class="key">WASD</span> Ходьба | <span class="key">Shift</span> Бег | <span class="key">Space</span> Прыжок | <span class="key">F</span> Фонарь | <span class="key">Q</span> Меню</div>
         <div id="weapon-hint"><span class="key">ЛКМ</span> Держать | <span class="key">ПКМ</span> Бросить | <span class="key">R</span> Фриз | <span class="key">E + Мышь</span> Крутить</div>
     </div>
     <div id="weapon-bar">
@@ -48,7 +47,7 @@
     <div id="pause"><h1>3D SANDBOX</h1><button id="play-btn">Играть</button></div>
     <div id="spawn-menu">
         <div class="spawn-box">
-            <h3>Спавн объектов (Q — закрыть)</h3>
+            <h3>Спавн объектов и настройки (Q — закрыть)</h3>
             <div class="spawn-grid">
                 <button class="spawn-item" data-type="cube">🟦 Куб</button>
                 <button class="spawn-item" data-type="big_cube">🟧 Бокс</button>
@@ -59,9 +58,10 @@
                 <button class="spawn-item" data-type="trampoline">🟣 Батут</button>
                 <button class="spawn-item" data-type="ragdoll">🧍 Манекен</button>
             </div>
-            <div class="util-row">
-                <button class="util-btn sky" id="btn-sky">🌓 Время суток: День</button>
-                <button class="util-btn" id="btn-clear">🗑️ Очистить карту</button>
+            <div class="util-grid">
+                <button class="util-btn" id="btn-noclip">🕊️ Полёт: Выкл</button>
+                <button class="util-btn" id="btn-sky">🌓 Небо: День</button>
+                <button class="util-btn danger" id="btn-clear">🗑️ Очистить</button>
             </div>
         </div>
     </div>
@@ -75,7 +75,7 @@
         const noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 1.0, audioCtx.sampleRate);
         const nData = noiseBuf.getChannelData(0); for (let i = 0; i < nData.length; i++) nData[i] = Math.random() * 2 - 1;
 
-        function playTone(f1, f2, dur, type = 'sine', vol = 0.12, cutoff = 2200) {
+        function playTone(f1, f2, dur, type = 'sine', vol = 0.14, cutoff = 2200) {
             if (audioCtx.state === 'suspended') audioCtx.resume();
             const t = audioCtx.currentTime, osc = audioCtx.createOscillator(), flt = audioCtx.createBiquadFilter(), gain = audioCtx.createGain();
             osc.type = type; osc.frequency.setValueAtTime(f1, t); osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
@@ -97,25 +97,25 @@
         jetSrc.connect(jetFlt); jetFlt.connect(jetGain); jetGain.connect(audioCtx.destination); jetSrc.start();
 
         const sfx = {
-            grab: () => { playTone(220, 440, 0.16, 'sine', 0.1); playTone(330, 660, 0.16, 'triangle', 0.06, 1500); },
-            drop: () => playTone(360, 160, 0.14, 'sine', 0.09),
-            punt: () => { playTone(150, 38, 0.32, 'sawtooth', 0.18, 900); playNoise(0.22, 1100, 0.22); },
-            spawn: () => { playTone(440, 660, 0.12, 'sine', 0.08); setTimeout(() => playTone(660, 880, 0.14, 'sine', 0.08), 50); },
-            tool: () => { playTone(780, 1180, 0.09, 'sine', 0.09); playTone(1170, 1560, 0.07, 'triangle', 0.05, 2500); },
-            weld: () => { playTone(140, 90, 0.15, 'sawtooth', 0.14, 800); playNoise(0.14, 2400, 0.12); },
-            wheel: () => { playTone(300, 520, 0.12, 'triangle', 0.1); playNoise(0.08, 1200, 0.08); },
-            freeze: () => { playTone(520, 880, 0.1, 'sine', 0.1); playTone(880, 1200, 0.12, 'sine', 0.08); },
+            grab: () => { playTone(220, 440, 0.16, 'sine', 0.12); playTone(330, 660, 0.16, 'triangle', 0.07, 1500); },
+            drop: () => playTone(360, 160, 0.14, 'sine', 0.1),
+            punt: () => { playTone(150, 38, 0.32, 'sawtooth', 0.2, 900); playNoise(0.22, 1100, 0.24); },
+            spawn: () => { playTone(440, 660, 0.12, 'sine', 0.1); setTimeout(() => playTone(660, 880, 0.14, 'sine', 0.1), 50); },
+            tool: () => { playTone(780, 1180, 0.09, 'sine', 0.1); playTone(1170, 1560, 0.07, 'triangle', 0.06, 2500); },
+            weld: () => { playTone(140, 90, 0.15, 'sawtooth', 0.15, 800); playNoise(0.14, 2400, 0.13); },
+            wheel: () => { playTone(300, 520, 0.12, 'triangle', 0.11); playNoise(0.08, 1200, 0.09); },
+            freeze: () => { playTone(520, 880, 0.1, 'sine', 0.11); playTone(880, 1200, 0.12, 'sine', 0.09); },
             boom: () => { playTone(110, 24, 0.65, 'sawtooth', 0.35, 320); playNoise(0.55, 650, 0.35); },
             bounce: () => playTone(180, 560, 0.22, 'sine', 0.16),
-            jump: () => { playTone(130, 240, 0.12, 'sine', 0.07, 600); playNoise(0.07, 500, 0.04); },
-            land: (v) => { const vol = Math.min(0.22, v * 0.015); playTone(85, 30, 0.14, 'sine', vol, 260); playNoise(0.1, 350, vol * 0.8); },
-            step: (run) => { playTone(run ? 95 : 75, 35, 0.07, 'sine', run ? 0.07 : 0.04, 320); playNoise(0.04, 450, run ? 0.03 : 0.015); },
-            remove: () => { playTone(420, 90, 0.2, 'triangle', 0.14, 1200); playNoise(0.12, 800, 0.1); },
-            hit: (v) => { const vol = Math.min(0.15, v * 0.01); playTone(95 + Math.random() * 45, 32, 0.11, 'triangle', vol, 480); }
+            jump: () => { playTone(135, 250, 0.13, 'sine', 0.09, 650); playNoise(0.08, 520, 0.05); },
+            land: (v) => { const vol = Math.min(0.24, v * 0.016); playTone(85, 30, 0.15, 'sine', vol, 260); playNoise(0.11, 360, vol * 0.85); },
+            step: (run) => { playTone(run ? 105 : 85, 38, 0.08, 'sine', run ? 0.13 : 0.08, 420); playNoise(0.05, 550, run ? 0.07 : 0.04); },
+            remove: () => { playTone(420, 90, 0.2, 'triangle', 0.15, 1200); playNoise(0.12, 800, 0.11); },
+            hit: (v) => { const vol = Math.min(0.16, v * 0.011); playTone(95 + Math.random() * 45, 32, 0.11, 'triangle', vol, 480); }
         };
 
-        const scene = new THREE.Scene(); scene.background = new THREE.Color(0x87CEEB); scene.fog = new THREE.FogExp2(0x87CEEB, 0.004);
-        const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 400); scene.add(camera);
+        const scene = new THREE.Scene(); scene.background = new THREE.Color(0x87CEEB); scene.fog = new THREE.FogExp2(0x87CEEB, 0.0038);
+        const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 450); scene.add(camera);
         const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true;
         document.body.appendChild(renderer.domElement);
 
@@ -123,9 +123,34 @@
         const sun = new THREE.DirectionalLight(0xfff5e4, 1.3); sun.position.set(45, 75, 35); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
         Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75 }); scene.add(sun);
 
+        // Облака и звёзды
+        const clouds = new THREE.Group();
+        const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
+        for (let i = 0; i < 22; i++) {
+            const cGrp = new THREE.Group();
+            for (let j = 0; j < 4; j++) {
+                const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2 + Math.random() * 2.5, 1), cloudMat);
+                puff.position.set((j - 1.5) * 3.2, Math.random() * 1.4, (Math.random() - 0.5) * 2.5);
+                puff.scale.y = 0.6; cGrp.add(puff);
+            }
+            cGrp.position.set((Math.random() - 0.5) * 280, 48 + Math.random() * 18, (Math.random() - 0.5) * 280);
+            clouds.add(cGrp);
+        }
+        scene.add(clouds);
+
+        const starGeo = new THREE.BufferGeometry(), starPos = new Float32Array(600 * 3);
+        for (let i = 0; i < 600; i++) {
+            const theta = Math.random() * Math.PI * 2, phi = Math.random() * Math.PI * 0.46;
+            starPos[i * 3] = Math.sin(phi) * Math.cos(theta) * 260;
+            starPos[i * 3 + 1] = Math.cos(phi) * 220 + 20;
+            starPos[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * 260;
+        }
+        starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+        const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, fog: false }));
+        stars.visible = false; scene.add(stars);
+
         const flashlight = new THREE.SpotLight(0xfffbeb, 0, 45, Math.PI / 5, 0.35, 1);
         flashlight.target.position.set(0, 0, -10); camera.add(flashlight); camera.add(flashlight.target);
-
         const handGroup = new THREE.Group(); handGroup.position.set(0.32, -0.25, -0.5); camera.add(handGroup);
         const gravModel = new THREE.Group();
         const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.3 });
@@ -159,6 +184,7 @@
         const tFrame = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.054, 0.012), darkMetal); tFrame.position.set(0, 0.068, 0.04); tFrame.rotation.x = -0.45;
         const tScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.074, 0.044), new THREE.MeshBasicMaterial({ color: 0x38bdf8 })); tScreen.position.z = 0.007; tFrame.add(tScreen);
         toolModel.add(tBody, tGrip, tCoil1, tCoil2, tBarrel, tTip, tMount, tFrame); toolModel.visible = false; handGroup.add(toolModel);
+
         const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -22, 0) });
         const defMat = new CANNON.Material('def'), plrMat = new CANNON.Material('plr');
         world.addContactMaterial(new CANNON.ContactMaterial(defMat, defMat, { friction: 0.75, restitution: 0.2 }));
@@ -186,7 +212,6 @@
             const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(3.5), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
             crown.position.set(tx, 6.5, tz); crown.castShadow = true; scene.add(crown);
         });
-
         const bCan = document.createElement('canvas'); bCan.width = bCan.height = 256; const bCtx = bCan.getContext('2d');
         bCtx.fillStyle = '#dc2626'; bCtx.fillRect(0, 0, 256, 256);
         bCtx.fillStyle = '#1e293b'; bCtx.fillRect(0, 50, 256, 16); bCtx.fillRect(0, 190, 256, 16);
@@ -316,14 +341,23 @@
             if (p.y < 1.35) p.y = 1.35;
             spawnObject(b.dataset.type, p, true); menuOpen = false; spawnEl.style.display = 'none'; controls.lock();
         });
+        document.getElementById('btn-noclip').onclick = (e) => {
+            noclip = !noclip; player.collisionResponse = !noclip; player.mass = noclip ? 0 : 75; player.updateMassProperties(); player.velocity.set(0, 0, 0);
+            e.target.textContent = `🕊️ Полёт: ${noclip ? 'Вкл' : 'Выкл'}`; sfx.tool();
+        };
         document.getElementById('btn-clear').onclick = () => {
             [...objects].forEach(removeObject); firstBody = null; sfx.remove(); menuOpen = false; spawnEl.style.display = 'none'; controls.lock();
         };
-        const skies = [{ name: 'День', bg: 0x87CEEB, hemi: 0.75, sun: 1.3 }, { name: 'Закат', bg: 0xf97316, hemi: 0.5, sun: 0.9 }, { name: 'Ночь', bg: 0x0f172a, hemi: 0.18, sun: 0.15 }];
+        const skies = [
+            { name: 'День', bg: 0x87CEEB, fog: 0x87CEEB, hemi: 0.75, sunCol: 0xfff5e4, sunInt: 1.3, clouds: true, stars: false },
+            { name: 'Закат', bg: 0x4a3b5c, fog: 0xd98a7c, hemi: 0.55, sunCol: 0xffb38a, sunInt: 1.05, clouds: true, stars: false },
+            { name: 'Ночь', bg: 0x090d16, fog: 0x090d16, hemi: 0.16, sunCol: 0x93c5fd, sunInt: 0.18, clouds: false, stars: true }
+        ];
         document.getElementById('btn-sky').onclick = (e) => {
             skyIdx = (skyIdx + 1) % 3; const s = skies[skyIdx];
-            scene.background.setHex(s.bg); scene.fog.color.setHex(s.bg); hemi.intensity = s.hemi; sun.intensity = s.sun;
-            e.target.textContent = `🌓 Время суток: ${s.name}`; sfx.tool();
+            scene.background.setHex(s.bg); scene.fog.color.setHex(s.fog); hemi.intensity = s.hemi; sun.color.setHex(s.sunCol); sun.intensity = s.sunInt;
+            clouds.visible = s.clouds; stars.visible = s.stars; cloudMat.color.setHex(skyIdx === 1 ? 0xffd1b3 : 0xffffff);
+            e.target.textContent = `🌓 Небо: ${s.name}`; sfx.tool();
         };
         function release(silent = false) {
             if (grabbed) { grabbed.body.angularDamping = 0.25; grabbed = null; if (!silent) sfx.drop(); }
@@ -350,87 +384,12 @@
             grp.add(tire, rim, hub);
             return grp;
         }
-        onkeydown = (e) => {
-            if (e.code === 'KeyQ') return toggleMenu();
-            if (e.code === 'Digit1') return setWeapon(1);
-            if (e.code === 'Digit2') return setWeapon(2);
-            if (e.code === 'KeyC' && activeWeapon === 2) { toolMode = (toolMode + 1) % 5; modeLbl.textContent = toolNames[toolMode]; firstBody = null; updateHints(); sfx.tool(); }
-            if (e.code === 'KeyF') { flashlight.intensity = flashlight.intensity > 0 ? 0 : 3.5; playTone(600, 800, 0.05, 'sine', 0.08); }
-            if (e.code === 'KeyV') {
-                noclip = !noclip; player.collisionResponse = !noclip; player.mass = noclip ? 0 : 75; player.updateMassProperties(); player.velocity.set(0, 0, 0);
-                playTone(noclip ? 400 : 250, noclip ? 700 : 150, 0.12, 'sine', 0.1);
-            }
-            if (e.code === 'KeyR' && grabbed) {
-                const b = grabbed.body; b.mass = 0; b.type = CANNON.Body.STATIC; b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.updateMassProperties();
-                grabbed.frozen = true; sfx.freeze(); release(true);
-            }
-            if (e.code === 'KeyE' && grabbed) controls.isLocked = false;
-            keys[e.code] = true;
-            if (e.code === 'Space' && document.pointerLockElement && canJump && !noclip) { player.velocity.y = 9.5; canJump = false; sfx.jump(); }
-        };
-        onkeyup = (e) => { keys[e.code] = false; if (e.code === 'KeyE') controls.isLocked = Boolean(document.pointerLockElement); };
-        oncontextmenu = (e) => e.preventDefault();
-        onmousemove = (e) => {
-            if (grabbed && keys.KeyE && document.pointerLockElement) {
-                const q = new CANNON.Quaternion(); q.setFromEuler(-e.movementY * 0.012, -e.movementX * 0.012, 0);
-                grabbed.body.quaternion = q.mult(grabbed.body.quaternion);
-            }
-        };
-        onmousedown = (e) => {
-            if (!document.pointerLockElement) return; ray.setFromCamera(new THREE.Vector2(0, 0), camera);
-            const hits = ray.intersectObjects(objects.map(o => o.mesh)), hit = hits.length && hits[0].distance < 22 ? hits[0] : null;
-            if (activeWeapon === 1) {
-                if (e.button === 0 && hit && hit.distance < 16) {
-                    const item = meshMap.get(hit.object);
-                    if (item.frozen) { item.body.type = CANNON.Body.DYNAMIC; item.body.mass = item.origMass; item.body.updateMassProperties(); item.frozen = false; }
-                    grabbed = item; holdDist = Math.max(2.5, Math.min(hit.distance, 7)); grabbed.body.angularDamping = 0.92; beam.visible = true; crossEl.classList.add('active'); sfx.grab();
-                } else if (e.button === 2 && grabbed) {
-                    const body = grabbed.body, dir = new THREE.Vector3(); camera.getWorldDirection(dir); release(true);
-                    const throwSpd = Math.min(24, 900 / Math.max(25, body.mass)); body.velocity.set(dir.x * throwSpd, dir.y * throwSpd + 3, dir.z * throwSpd); sfx.punt();
-                }
-            } else if (activeWeapon === 2 && hit) {
-                const item = meshMap.get(hit.object), tip = new THREE.Vector3(); tTip.getWorldPosition(tip);
-                toolLaser.geometry.setFromPoints([tip, hit.point]); toolLaser.visible = true; laserTimer = 0.12; handGroup.position.z = -0.42;
-                if (e.button === 0) {
-                    if (toolMode === 0 || toolMode === 1) {
-                        toolMode === 1 ? sfx.weld() : sfx.tool();
-                        if (!firstBody) { firstBody = item.body; firstLocal = item.body.pointToLocalFrame(new CANNON.Vec3(hit.point.x, hit.point.y, hit.point.z)); }
-                        else if (firstBody !== item.body) {
-                            const local2 = item.body.pointToLocalFrame(new CANNON.Vec3(hit.point.x, hit.point.y, hit.point.z));
-                            const c = toolMode === 0 ? new CANNON.DistanceConstraint(firstBody, item.body, Math.max(1.5, firstBody.position.distanceTo(item.body.position))) : new CANNON.LockConstraint(firstBody, item.body);
-                            world.addConstraint(c);
-                            const line = toolMode === 0 ? new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xfacc15 })) : null;
-                            if (line) scene.add(line);
-                            constraints.push({ b1: firstBody, l1: firstLocal, b2: item.body, l2: local2, c, line }); firstBody = null;
-                        }
-                    } else if (toolMode === 2 || toolMode === 3) {
-                        sfx.tool(); const k = toolMode === 2 ? 'KeyT' : 'KeyG'; const { grp, flame } = buildThrusterMesh(k);
-                        const n = hit.face.normal.clone().transformDirection(item.mesh.matrixWorld).normalize();
-                        grp.position.copy(item.mesh.worldToLocal(hit.point.clone().addScaledVector(n, 0.11)));
-                        grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n.clone().applyQuaternion(item.mesh.quaternion.clone().invert()));
-                        item.mesh.add(grp);
-                        const lDir = item.body.quaternion.inverse().vmult(new CANNON.Vec3(-n.x, -n.y, -n.z));
-                        thrusters.push({ body: item.body, mesh: grp, flame, key: k, localPos: new CANNON.Vec3(grp.position.x, grp.position.y, grp.position.z), localDir: lDir });
-                    } else if (toolMode === 4) {
-                        sfx.wheel(); const n = hit.face.normal.clone().transformDirection(item.mesh.matrixWorld).normalize();
-                        const wPos = hit.point.clone().addScaledVector(n, 0.22);
-                        const wItem = makeProp(null, new CANNON.Cylinder(0.55, 0.55, 0.34, 16), wPos, 18, 0, { halfH: 0.55, customMesh: buildWheelMesh() });
-                        wItem.body.quaternion.setFromVectors(new CANNON.Vec3(0, 1, 0), new CANNON.Vec3(n.x, n.y, n.z));
-                        const pivotA = item.body.pointToLocalFrame(new CANNON.Vec3(wPos.x, wPos.y, wPos.z));
-                        const axisA = item.body.quaternion.inverse().vmult(new CANNON.Vec3(n.x, n.y, n.z));
-                        const hc = new CANNON.HingeConstraint(item.body, wItem.body, { pivotA, axisA, pivotB: new CANNON.Vec3(0, 0, 0), axisB: new CANNON.Vec3(0, 1, 0), collideConnected: false });
-                        world.addConstraint(hc); wheels.push({ chassis: item.body, wheelBody: wItem.body, c: hc });
-                    }
-                } else if (e.button === 2) { if (firstBody === item.body) firstBody = null; removeObject(item); sfx.remove(); }
-            }
-        };
-        onmouseup = (e) => { if (e.button === 0 && activeWeapon === 1) release(); };
-        onwheel = (e) => { if (grabbed) holdDist = Math.max(2.2, Math.min(holdDist - e.deltaY * 0.003, 10)); else if (document.pointerLockElement) setWeapon(activeWeapon === 1 ? 2 : 1); };
         const clock = new THREE.Clock(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
         function animate() {
             requestAnimationFrame(animate); const dt = Math.min(clock.getDelta(), 0.05); let isSprinting = false, moving = false;
             if (laserTimer > 0 && (laserTimer -= dt) <= 0) toolLaser.visible = false;
             if (grabbed) clawGroup.rotation.z += 5 * dt;
+            if (clouds.visible) clouds.children.forEach(cl => { cl.position.x += 1.4 * dt; if (cl.position.x > 140) cl.position.x = -140; });
 
             if (document.pointerLockElement) {
                 camera.getWorldDirection(fwd); if (!noclip) { fwd.y = 0; fwd.normalize(); }
@@ -458,7 +417,6 @@
                 grabbed.body.velocity.set((target.x - grabbed.body.position.x) * pull, (target.y - grabbed.body.position.y) * pull, (target.z - grabbed.body.position.z) * pull);
                 const tip = new THREE.Vector3(); gCore.getWorldPosition(tip); beam.geometry.setFromPoints([tip, grabbed.mesh.position]);
             }
-
             let anyThrust = false;
             for (const tr of thrusters) {
                 const on = Boolean(document.pointerLockElement && keys[tr.key]);
@@ -469,7 +427,7 @@
 
             const wDir = (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0);
             for (const w of wheels) {
-                if (wDir !== 0) { w.c.enableMotor(); w.c.setMotorSpeed(wDir * 14); w.c.setMotorMaxForce(280); w.wheelBody.wakeUp(); }
+                if (wDir !== 0) { w.c.enableMotor(); w.c.setMotorSpeed(wDir * w.sign * 14); w.c.setMotorMaxForce(320); w.wheelBody.wakeUp(); }
                 else w.c.disableMotor();
             }
 
@@ -478,15 +436,16 @@
                 if (ex.t > 0.4) { scene.remove(ex.mesh); explosions.splice(i, 1); }
             }
 
-            wasGrounded = canJump; canJump = false;
+            wasGrounded = canJump;
             world.step(1 / 60, dt, 3);
+            if (player.velocity.y < -0.5) canJump = false;
 
-            const bobAmp = (!noclip && moving && wasGrounded) ? (isSprinting ? 0.085 : 0.035) : 0;
+            const bobAmp = (!noclip && moving && wasGrounded) ? (isSprinting ? 0.095 : 0.04) : 0;
             const bobY = Math.sin(bobTimer * 2) * bobAmp;
-            const bobX = Math.cos(bobTimer) * bobAmp * 0.7;
+            const bobX = Math.cos(bobTimer) * bobAmp * 0.75;
             camera.position.set(player.position.x, player.position.y + 1.6 + bobY, player.position.z);
-            handGroup.position.x += (0.32 + bobX * 0.35 - handGroup.position.x) * 14 * dt;
-            handGroup.position.y += (-0.25 + bobY * 0.45 - handGroup.position.y) * 14 * dt;
+            handGroup.position.x += (0.32 + bobX * 0.4 - handGroup.position.x) * 14 * dt;
+            handGroup.position.y += (-0.25 + bobY * 0.5 - handGroup.position.y) * 14 * dt;
             handGroup.position.z += (-0.5 - handGroup.position.z) * 14 * dt;
 
             for (const r of constraints) if (r.line) { const p1 = r.b1.pointToWorldFrame(r.l1), p2 = r.b2.pointToWorldFrame(r.l2); r.line.geometry.setFromPoints([new THREE.Vector3(p1.x, p1.y, p1.z), new THREE.Vector3(p2.x, p2.y, p2.z)]); }
