@@ -384,6 +384,81 @@
             grp.add(tire, rim, hub);
             return grp;
         }
+                onkeydown = (e) => {
+            if (e.code === 'KeyQ') return toggleMenu();
+            if (e.code === 'Digit1') return setWeapon(1);
+            if (e.code === 'Digit2') return setWeapon(2);
+            if (e.code === 'KeyF') { flashlight.intensity = flashlight.intensity > 0 ? 0 : 3.5; playTone(600, 800, 0.05, 'sine', 0.08); }
+            if (e.code === 'KeyV') document.getElementById('btn-noclip').click();
+            if (e.code === 'KeyX') { for (let i = constraints.length - 1; i >= 0; i--) { world.removeConstraint(constraints[i].c); if (constraints[i].line) scene.remove(constraints[i].line); constraints.splice(i, 1); } firstBody = null; sfx.remove(); }
+            if (e.code === 'KeyC' && activeWeapon === 2) { toolMode = (toolMode + 1) % 5; modeLbl.textContent = toolNames[toolMode]; firstBody = null; updateHints(); sfx.tool(); }
+            if (e.code === 'KeyR' && grabbed) {
+                const b = grabbed.body; b.mass = 0; b.type = CANNON.Body.STATIC; b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.updateMassProperties();
+                grabbed.frozen = true; sfx.freeze(); release(true);
+            }
+            if (e.code === 'KeyE' && grabbed) controls.isLocked = false;
+            keys[e.code] = true;
+            if (e.code === 'Space' && document.pointerLockElement && canJump && !noclip) { player.velocity.y = 9.8; canJump = false; sfx.jump(); }
+        };
+        onkeyup = (e) => { keys[e.code] = false; if (e.code === 'KeyE') controls.isLocked = Boolean(document.pointerLockElement); };
+        oncontextmenu = (e) => e.preventDefault();
+        onmousemove = (e) => {
+            if (grabbed && keys.KeyE && document.pointerLockElement) {
+                const q = new CANNON.Quaternion(); q.setFromEuler(-e.movementY * 0.012, -e.movementX * 0.012, 0);
+                grabbed.body.quaternion = q.mult(grabbed.body.quaternion);
+            }
+        };
+        onmousedown = (e) => {
+            if (!document.pointerLockElement) return; ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+            const hits = ray.intersectObjects(objects.map(o => o.mesh)), hit = hits.length && hits[0].distance < 22 ? hits[0] : null;
+            if (activeWeapon === 1) {
+                if (e.button === 0 && hit && hit.distance < 16) {
+                    const item = meshMap.get(hit.object);
+                    if (item.frozen) { item.body.type = CANNON.Body.DYNAMIC; item.body.mass = item.origMass; item.body.updateMassProperties(); item.frozen = false; }
+                    grabbed = item; holdDist = Math.max(2.5, Math.min(hit.distance, 7)); grabbed.body.angularDamping = 0.92; beam.visible = true; crossEl.classList.add('active'); sfx.grab();
+                } else if (e.button === 2 && grabbed) {
+                    const body = grabbed.body, dir = new THREE.Vector3(); camera.getWorldDirection(dir); release(true);
+                    const throwSpd = Math.min(24, 900 / Math.max(25, body.mass)); body.velocity.set(dir.x * throwSpd, dir.y * throwSpd + 3, dir.z * throwSpd); sfx.punt();
+                }
+            } else if (activeWeapon === 2 && hit) {
+                const item = meshMap.get(hit.object), tip = new THREE.Vector3(); tTip.getWorldPosition(tip);
+                toolLaser.geometry.setFromPoints([tip, hit.point]); toolLaser.visible = true; laserTimer = 0.12; handGroup.position.z = -0.42;
+                if (e.button === 0) {
+                    if (toolMode === 0 || toolMode === 1) {
+                        toolMode === 1 ? sfx.weld() : sfx.tool();
+                        if (!firstBody) { firstBody = item.body; firstLocal = item.body.pointToLocalFrame(new CANNON.Vec3(hit.point.x, hit.point.y, hit.point.z)); }
+                        else if (firstBody !== item.body) {
+                            const local2 = item.body.pointToLocalFrame(new CANNON.Vec3(hit.point.x, hit.point.y, hit.point.z));
+                            const c = toolMode === 0 ? new CANNON.DistanceConstraint(firstBody, item.body, Math.max(1.5, firstBody.position.distanceTo(item.body.position))) : new CANNON.LockConstraint(firstBody, item.body);
+                            world.addConstraint(c);
+                            const line = toolMode === 0 ? new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xfacc15 })) : null;
+                            if (line) scene.add(line);
+                            constraints.push({ b1: firstBody, l1: firstLocal, b2: item.body, l2: local2, c, line }); firstBody = null;
+                        }
+                    } else if (toolMode === 2 || toolMode === 3) {
+                        sfx.tool(); const k = toolMode === 2 ? 'KeyT' : 'KeyG'; const { grp, flame } = buildThrusterMesh(k);
+                        const n = hit.face.normal.clone().transformDirection(item.mesh.matrixWorld).normalize();
+                        grp.position.copy(item.mesh.worldToLocal(hit.point.clone().addScaledVector(n, 0.11)));
+                        grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n.clone().applyQuaternion(item.mesh.quaternion.clone().invert()));
+                        item.mesh.add(grp);
+                        const lDir = item.body.quaternion.inverse().vmult(new CANNON.Vec3(-n.x, -n.y, -n.z));
+                        thrusters.push({ body: item.body, mesh: grp, flame, key: k, localPos: new CANNON.Vec3(grp.position.x, grp.position.y, grp.position.z), localDir: lDir });
+                    } else if (toolMode === 4) {
+                        sfx.wheel(); const n = hit.face.normal.clone().transformDirection(item.mesh.matrixWorld).normalize();
+                        const wPos = hit.point.clone().addScaledVector(n, 0.22);
+                        const wItem = makeProp(null, new CANNON.Cylinder(0.55, 0.55, 0.34, 16), wPos, 18, 0, { halfH: 0.55, customMesh: buildWheelMesh() });
+                        wItem.body.quaternion.setFromVectors(new CANNON.Vec3(0, 1, 0), new CANNON.Vec3(n.x, n.y, n.z));
+                        const pivotA = item.body.pointToLocalFrame(new CANNON.Vec3(wPos.x, wPos.y, wPos.z));
+                        const axisA = item.body.quaternion.inverse().vmult(new CANNON.Vec3(n.x, n.y, n.z));
+                        const sideSign = (axisA.x + axisA.z) >= 0 ? 1 : -1;
+                        const hc = new CANNON.HingeConstraint(item.body, wItem.body, { pivotA, axisA, pivotB: new CANNON.Vec3(0, 0, 0), axisB: new CANNON.Vec3(0, 1, 0), collideConnected: false });
+                        world.addConstraint(hc); wheels.push({ chassis: item.body, wheelBody: wItem.body, c: hc, sign: sideSign });
+                    }
+                } else if (e.button === 2) { if (firstBody === item.body) firstBody = null; removeObject(item); sfx.remove(); }
+            }
+        };
+        onmouseup = (e) => { if (e.button === 0 && activeWeapon === 1) release(); };
+        onwheel = (e) => { if (grabbed) holdDist = Math.max(2.2, Math.min(holdDist - e.deltaY * 0.003, 10)); else if (document.pointerLockElement) setWeapon(activeWeapon === 1 ? 2 : 1); };
         const clock = new THREE.Clock(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
         function animate() {
             requestAnimationFrame(animate); const dt = Math.min(clock.getDelta(), 0.05); let isSprinting = false, moving = false;
