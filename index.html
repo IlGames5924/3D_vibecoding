@@ -72,7 +72,7 @@
         const CANNON = await import(base + 'cannon-es@0.20.0/+esm');
 
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.5, audioCtx.sampleRate);
+        const noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 1.0, audioCtx.sampleRate);
         const nData = noiseBuf.getChannelData(0); for (let i = 0; i < nData.length; i++) nData[i] = Math.random() * 2 - 1;
 
         function playTone(f1, f2, dur, type = 'sine', vol = 0.12, cutoff = 2200) {
@@ -90,15 +90,26 @@
             gain.gain.setValueAtTime(vol, t); gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
             src.connect(flt); flt.connect(gain); gain.connect(audioCtx.destination); src.start(t); src.stop(t + dur);
         }
+
+        const jetGain = audioCtx.createGain(); jetGain.gain.value = 0;
+        const jetFlt = audioCtx.createBiquadFilter(); jetFlt.type = 'bandpass'; jetFlt.frequency.value = 240; jetFlt.Q.value = 1.2;
+        const jetSrc = audioCtx.createBufferSource(); jetSrc.buffer = noiseBuf; jetSrc.loop = true;
+        jetSrc.connect(jetFlt); jetFlt.connect(jetGain); jetGain.connect(audioCtx.destination); jetSrc.start();
+
         const sfx = {
             grab: () => { playTone(220, 440, 0.16, 'sine', 0.1); playTone(330, 660, 0.16, 'triangle', 0.06, 1500); },
             drop: () => playTone(360, 160, 0.14, 'sine', 0.09),
             punt: () => { playTone(150, 38, 0.32, 'sawtooth', 0.18, 900); playNoise(0.22, 1100, 0.22); },
             spawn: () => { playTone(440, 660, 0.12, 'sine', 0.08); setTimeout(() => playTone(660, 880, 0.14, 'sine', 0.08), 50); },
             tool: () => { playTone(780, 1180, 0.09, 'sine', 0.09); playTone(1170, 1560, 0.07, 'triangle', 0.05, 2500); },
+            weld: () => { playTone(140, 90, 0.15, 'sawtooth', 0.14, 800); playNoise(0.14, 2400, 0.12); },
+            wheel: () => { playTone(300, 520, 0.12, 'triangle', 0.1); playNoise(0.08, 1200, 0.08); },
             freeze: () => { playTone(520, 880, 0.1, 'sine', 0.1); playTone(880, 1200, 0.12, 'sine', 0.08); },
             boom: () => { playTone(110, 24, 0.65, 'sawtooth', 0.35, 320); playNoise(0.55, 650, 0.35); },
             bounce: () => playTone(180, 560, 0.22, 'sine', 0.16),
+            jump: () => { playTone(130, 240, 0.12, 'sine', 0.07, 600); playNoise(0.07, 500, 0.04); },
+            land: (v) => { const vol = Math.min(0.22, v * 0.015); playTone(85, 30, 0.14, 'sine', vol, 260); playNoise(0.1, 350, vol * 0.8); },
+            step: (run) => { playTone(run ? 95 : 75, 35, 0.07, 'sine', run ? 0.07 : 0.04, 320); playNoise(0.04, 450, run ? 0.03 : 0.015); },
             remove: () => { playTone(420, 90, 0.2, 'triangle', 0.14, 1200); playNoise(0.12, 800, 0.1); },
             hit: (v) => { const vol = Math.min(0.15, v * 0.01); playTone(95 + Math.random() * 45, 32, 0.11, 'triangle', vol, 480); }
         };
@@ -150,10 +161,8 @@
         toolModel.add(tBody, tGrip, tCoil1, tCoil2, tBarrel, tTip, tMount, tFrame); toolModel.visible = false; handGroup.add(toolModel);
         const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -22, 0) });
         const defMat = new CANNON.Material('def'), plrMat = new CANNON.Material('plr');
-        world.addContactMaterial(new CANNON.ContactMaterial(defMat, defMat, { friction: 0.65, restitution: 0.2 }));
+        world.addContactMaterial(new CANNON.ContactMaterial(defMat, defMat, { friction: 0.75, restitution: 0.2 }));
         world.addContactMaterial(new CANNON.ContactMaterial(plrMat, defMat, { friction: 0.05, restitution: 0 }));
-
-        const GRP_WORLD = 1, GRP_PLAYER = 2, GRP_HELD = 4;
 
         const c = document.createElement('canvas'); c.width = c.height = 256; const ctx = c.getContext('2d');
         ctx.fillStyle = '#5a636e'; ctx.fillRect(0, 0, 256, 256); ctx.fillStyle = '#4c545e'; ctx.fillRect(0, 0, 128, 128); ctx.fillRect(128, 128, 128, 128);
@@ -163,7 +172,7 @@
             const mat = grid ? new THREE.MeshStandardMaterial({ map: tex }) : new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
             const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
             mesh.position.set(x, y, z); mesh.rotation.x = rx; mesh.receiveShadow = mesh.castShadow = !grid; scene.add(mesh);
-            const body = new CANNON.Body({ mass: 0, material: defMat, collisionFilterGroup: GRP_WORLD, collisionFilterMask: -1, shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)), position: new CANNON.Vec3(x, y, z) });
+            const body = new CANNON.Body({ mass: 0, material: defMat, shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)), position: new CANNON.Vec3(x, y, z) });
             body.quaternion.setFromEuler(rx, 0, 0); world.addBody(body);
         }
         addBox(160, 2, 160, 0, -1, 0, 0xffffff, 0, true);
@@ -185,11 +194,11 @@
         bCtx.fillStyle = '#000'; bCtx.font = 'bold 42px sans-serif'; bCtx.textAlign = 'center'; bCtx.fillText('!', 128, 148);
         const barrelTex = new THREE.CanvasTexture(bCan);
 
-        const objects = [], meshMap = new Map(), constraints = [], thrusters = [], explosions = [];
+        const objects = [], meshMap = new Map(), constraints = [], thrusters = [], wheels = [], explosions = [];
         function makeProp(geo, shape, pos, mass, color, extra = {}) {
-            const mat = extra.customMat || new THREE.MeshStandardMaterial({ color, roughness: 0.45 });
-            const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.position.copy(pos); scene.add(mesh);
-            const body = new CANNON.Body({ mass, material: defMat, collisionFilterGroup: GRP_WORLD, collisionFilterMask: -1, shape, position: new CANNON.Vec3(pos.x, pos.y, pos.z), angularDamping: 0.25, linearDamping: 0.08 });
+            const mesh = extra.customMesh || new THREE.Mesh(geo, extra.customMat || new THREE.MeshStandardMaterial({ color, roughness: 0.45 }));
+            mesh.castShadow = mesh.receiveShadow = true; mesh.position.copy(pos); scene.add(mesh);
+            const body = new CANNON.Body({ mass, material: defMat, shape, position: new CANNON.Vec3(pos.x, pos.y, pos.z), angularDamping: 0.25, linearDamping: 0.08 });
             world.addBody(body);
             const item = { mesh, body, origMass: mass, frozen: false, halfH: extra.halfH || 0.6, ...extra };
             objects.push(item); meshMap.set(mesh, item);
@@ -250,16 +259,18 @@
         });
 
         const controls = new PointerLockControls(camera, document.body);
-        const player = new CANNON.Body({ mass: 75, material: plrMat, collisionFilterGroup: GRP_PLAYER, collisionFilterMask: GRP_WORLD, fixedRotation: true, position: new CANNON.Vec3(0, 3, 14) });
+        const player = new CANNON.Body({ mass: 75, material: plrMat, fixedRotation: true, position: new CANNON.Vec3(0, 3, 14) });
         player.addShape(new CANNON.Sphere(0.5), new CANNON.Vec3(0, 0.5, 0)); player.addShape(new CANNON.Sphere(0.5), new CANNON.Vec3(0, 1.25, 0));
         world.addBody(player);
-        let canJump = false, groundNormal = new CANNON.Vec3(0, 1, 0), grabbed = null, noclip = false, skyIdx = 0;
+        let canJump = false, groundNormal = new CANNON.Vec3(0, 1, 0), grabbed = null, noclip = false, skyIdx = 0, wasGrounded = false;
         player.addEventListener('collide', (e) => {
             const n = e.contact.bi.id === player.id ? e.contact.ni.negate() : e.contact.ni;
+            const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
+            if (!wasGrounded && impact > 4.5 && n.y > 0.5) sfx.land(impact);
             if (n.y > 0.5) { canJump = true; groundNormal.copy(n); }
         });
-        let activeWeapon = 1, toolMode = 0, firstBody = null, firstLocal = null, holdDist = 4, laserTimer = 0, menuOpen = false, stepTimer = 0;
-        const toolNames = ['Верёвка', 'Сварка', 'Трастер (T)'];
+        let activeWeapon = 1, toolMode = 0, firstBody = null, firstLocal = null, holdDist = 4, laserTimer = 0, menuOpen = false, bobTimer = 0;
+        const toolNames = ['Верёвка', 'Сварка', 'Трастер [T]', 'Трастер [G]', 'Колесо [↑↓]'];
         const slot1 = document.getElementById('slot-1'), slot2 = document.getElementById('slot-2'), modeLbl = document.getElementById('tool-mode-lbl');
         const hintEl = document.getElementById('weapon-hint'), crossEl = document.getElementById('crosshair'), pauseEl = document.getElementById('pause'), spawnEl = document.getElementById('spawn-menu');
         const keys = {}, ray = new THREE.Raycaster(), beam = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x00e5ff }));
@@ -269,7 +280,7 @@
         function updateHints() {
             hintEl.innerHTML = activeWeapon === 1
                 ? '<span class="key">ЛКМ</span> Держать | <span class="key">ПКМ</span> Бросить | <span class="key">R</span> Фриз | <span class="key">E+Мышь</span> Вращать'
-                : `<span class="key">C</span> Режим (${toolNames[toolMode]}) | <span class="key">ЛКМ</span> Применить | <span class="key">ПКМ</span> Удалить | <span class="key">T</span> Тяга`;
+                : `<span class="key">C</span> Режим (${toolNames[toolMode]}) | <span class="key">ЛКМ</span> Применить | <span class="key">ПКМ</span> Удалить | <span class="key">T / G</span> Тяга | <span class="key">↑↓</span> Колёса`;
         }
         function setWeapon(num) {
             if (activeWeapon === num) return; release(true); firstBody = null; activeWeapon = num;
@@ -281,6 +292,9 @@
                 world.removeConstraint(constraints[i].c); if (constraints[i].line) scene.remove(constraints[i].line); constraints.splice(i, 1);
             }
             for (let i = thrusters.length - 1; i >= 0; i--) if (thrusters[i].body === item.body) { item.mesh.remove(thrusters[i].mesh); thrusters.splice(i, 1); }
+            for (let i = wheels.length - 1; i >= 0; i--) if (wheels[i].chassis === item.body || wheels[i].wheelBody === item.body) {
+                world.removeConstraint(wheels[i].c); wheels.splice(i, 1);
+            }
             world.removeBody(item.body); scene.remove(item.mesh); meshMap.delete(item.mesh);
             const idx = objects.indexOf(item); if (idx > -1) objects.splice(idx, 1);
         }
@@ -309,33 +323,38 @@
         document.getElementById('btn-sky').onclick = (e) => {
             skyIdx = (skyIdx + 1) % 3; const s = skies[skyIdx];
             scene.background.setHex(s.bg); scene.fog.color.setHex(s.bg); hemi.intensity = s.hemi; sun.intensity = s.sun;
-            e.target.textContent = `🌓 Время суток: ${s.name}`;
+            e.target.textContent = `🌓 Время суток: ${s.name}`; sfx.tool();
         };
         function release(silent = false) {
-            if (grabbed) {
-                grabbed.body.angularDamping = 0.25;
-                grabbed.body.collisionFilterGroup = GRP_WORLD;
-                grabbed = null; if (!silent) sfx.drop();
-            }
+            if (grabbed) { grabbed.body.angularDamping = 0.25; grabbed = null; if (!silent) sfx.drop(); }
             controls.isLocked = Boolean(document.pointerLockElement);
             beam.visible = false; crossEl.classList.remove('active');
         }
-        function buildThrusterMesh() {
+        function buildThrusterMesh(key) {
             const grp = new THREE.Group();
-            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.24, 14), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 }));
+            const col = key === 'KeyT' ? 0xdc2626 : 0x2563eb;
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.24, 14), new THREE.MeshStandardMaterial({ color: col, metalness: 0.6, roughness: 0.3 }));
             const ring = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.015, 8, 16), new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.8 })); ring.rotation.x = Math.PI / 2; ring.position.y = -0.05;
             const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.15, 0.14, 14), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85 })); nozzle.position.y = 0.16;
-            const flame = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.55, 12), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 }));
+            const flame = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.55, 12), new THREE.MeshBasicMaterial({ color: key === 'KeyT' ? 0xf97316 : 0x38bdf8, transparent: true, opacity: 0.85 }));
             const core = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.32, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a })); core.position.y = -0.08;
             flame.add(core); flame.position.y = 0.45; flame.visible = false;
             grp.add(body, ring, nozzle, flame);
             return { grp, flame };
         }
+        function buildWheelMesh() {
+            const grp = new THREE.Group();
+            const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.34, 20), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 }));
+            const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.36, 14), new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.7 }));
+            const hub = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.38, 0.1), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+            grp.add(tire, rim, hub);
+            return grp;
+        }
         onkeydown = (e) => {
             if (e.code === 'KeyQ') return toggleMenu();
             if (e.code === 'Digit1') return setWeapon(1);
             if (e.code === 'Digit2') return setWeapon(2);
-            if (e.code === 'KeyC' && activeWeapon === 2) { toolMode = (toolMode + 1) % 3; modeLbl.textContent = toolNames[toolMode]; firstBody = null; updateHints(); sfx.tool(); }
+            if (e.code === 'KeyC' && activeWeapon === 2) { toolMode = (toolMode + 1) % 5; modeLbl.textContent = toolNames[toolMode]; firstBody = null; updateHints(); sfx.tool(); }
             if (e.code === 'KeyF') { flashlight.intensity = flashlight.intensity > 0 ? 0 : 3.5; playTone(600, 800, 0.05, 'sine', 0.08); }
             if (e.code === 'KeyV') {
                 noclip = !noclip; player.collisionResponse = !noclip; player.mass = noclip ? 0 : 75; player.updateMassProperties(); player.velocity.set(0, 0, 0);
@@ -347,19 +366,16 @@
             }
             if (e.code === 'KeyE' && grabbed) controls.isLocked = false;
             keys[e.code] = true;
-            if (e.code === 'Space' && document.pointerLockElement && canJump && !noclip) { player.velocity.y = 9.5; canJump = false; }
+            if (e.code === 'Space' && document.pointerLockElement && canJump && !noclip) { player.velocity.y = 9.5; canJump = false; sfx.jump(); }
         };
-        onkeyup = (e) => {
-            keys[e.code] = false;
-            if (e.code === 'KeyE') controls.isLocked = Boolean(document.pointerLockElement);
-        };
+        onkeyup = (e) => { keys[e.code] = false; if (e.code === 'KeyE') controls.isLocked = Boolean(document.pointerLockElement); };
         oncontextmenu = (e) => e.preventDefault();
         onmousemove = (e) => {
             if (grabbed && keys.KeyE && document.pointerLockElement) {
                 const q = new CANNON.Quaternion(); q.setFromEuler(-e.movementY * 0.012, -e.movementX * 0.012, 0);
                 grabbed.body.quaternion = q.mult(grabbed.body.quaternion);
             }
-        };        
+        };
         onmousedown = (e) => {
             if (!document.pointerLockElement) return; ray.setFromCamera(new THREE.Vector2(0, 0), camera);
             const hits = ray.intersectObjects(objects.map(o => o.mesh)), hit = hits.length && hits[0].distance < 22 ? hits[0] : null;
@@ -367,8 +383,7 @@
                 if (e.button === 0 && hit && hit.distance < 16) {
                     const item = meshMap.get(hit.object);
                     if (item.frozen) { item.body.type = CANNON.Body.DYNAMIC; item.body.mass = item.origMass; item.body.updateMassProperties(); item.frozen = false; }
-                    grabbed = item; grabbed.body.collisionFilterGroup = GRP_HELD;
-                    holdDist = Math.max(2.5, Math.min(hit.distance, 7)); grabbed.body.angularDamping = 0.92; beam.visible = true; crossEl.classList.add('active'); sfx.grab();
+                    grabbed = item; holdDist = Math.max(2.5, Math.min(hit.distance, 7)); grabbed.body.angularDamping = 0.92; beam.visible = true; crossEl.classList.add('active'); sfx.grab();
                 } else if (e.button === 2 && grabbed) {
                     const body = grabbed.body, dir = new THREE.Vector3(); camera.getWorldDirection(dir); release(true);
                     const throwSpd = Math.min(24, 900 / Math.max(25, body.mass)); body.velocity.set(dir.x * throwSpd, dir.y * throwSpd + 3, dir.z * throwSpd); sfx.punt();
@@ -377,8 +392,8 @@
                 const item = meshMap.get(hit.object), tip = new THREE.Vector3(); tTip.getWorldPosition(tip);
                 toolLaser.geometry.setFromPoints([tip, hit.point]); toolLaser.visible = true; laserTimer = 0.12; handGroup.position.z = -0.42;
                 if (e.button === 0) {
-                    sfx.tool();
                     if (toolMode === 0 || toolMode === 1) {
+                        toolMode === 1 ? sfx.weld() : sfx.tool();
                         if (!firstBody) { firstBody = item.body; firstLocal = item.body.pointToLocalFrame(new CANNON.Vec3(hit.point.x, hit.point.y, hit.point.z)); }
                         else if (firstBody !== item.body) {
                             const local2 = item.body.pointToLocalFrame(new CANNON.Vec3(hit.point.x, hit.point.y, hit.point.z));
@@ -388,27 +403,33 @@
                             if (line) scene.add(line);
                             constraints.push({ b1: firstBody, l1: firstLocal, b2: item.body, l2: local2, c, line }); firstBody = null;
                         }
-                    } else if (toolMode === 2) {
-                        const { grp, flame } = buildThrusterMesh();
+                    } else if (toolMode === 2 || toolMode === 3) {
+                        sfx.tool(); const k = toolMode === 2 ? 'KeyT' : 'KeyG'; const { grp, flame } = buildThrusterMesh(k);
                         const n = hit.face.normal.clone().transformDirection(item.mesh.matrixWorld).normalize();
                         grp.position.copy(item.mesh.worldToLocal(hit.point.clone().addScaledVector(n, 0.11)));
                         grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n.clone().applyQuaternion(item.mesh.quaternion.clone().invert()));
                         item.mesh.add(grp);
-                        const invQ = item.body.quaternion.inverse();
-                        const lDir = invQ.vmult(new CANNON.Vec3(-n.x, -n.y, -n.z));
-                        thrusters.push({ body: item.body, mesh: grp, flame, localPos: new CANNON.Vec3(grp.position.x, grp.position.y, grp.position.z), localDir: lDir });
+                        const lDir = item.body.quaternion.inverse().vmult(new CANNON.Vec3(-n.x, -n.y, -n.z));
+                        thrusters.push({ body: item.body, mesh: grp, flame, key: k, localPos: new CANNON.Vec3(grp.position.x, grp.position.y, grp.position.z), localDir: lDir });
+                    } else if (toolMode === 4) {
+                        sfx.wheel(); const n = hit.face.normal.clone().transformDirection(item.mesh.matrixWorld).normalize();
+                        const wPos = hit.point.clone().addScaledVector(n, 0.22);
+                        const wItem = makeProp(null, new CANNON.Cylinder(0.55, 0.55, 0.34, 16), wPos, 18, 0, { halfH: 0.55, customMesh: buildWheelMesh() });
+                        wItem.body.quaternion.setFromVectors(new CANNON.Vec3(0, 1, 0), new CANNON.Vec3(n.x, n.y, n.z));
+                        const pivotA = item.body.pointToLocalFrame(new CANNON.Vec3(wPos.x, wPos.y, wPos.z));
+                        const axisA = item.body.quaternion.inverse().vmult(new CANNON.Vec3(n.x, n.y, n.z));
+                        const hc = new CANNON.HingeConstraint(item.body, wItem.body, { pivotA, axisA, pivotB: new CANNON.Vec3(0, 0, 0), axisB: new CANNON.Vec3(0, 1, 0), collideConnected: false });
+                        world.addConstraint(hc); wheels.push({ chassis: item.body, wheelBody: wItem.body, c: hc });
                     }
                 } else if (e.button === 2) { if (firstBody === item.body) firstBody = null; removeObject(item); sfx.remove(); }
             }
         };
         onmouseup = (e) => { if (e.button === 0 && activeWeapon === 1) release(); };
         onwheel = (e) => { if (grabbed) holdDist = Math.max(2.2, Math.min(holdDist - e.deltaY * 0.003, 10)); else if (document.pointerLockElement) setWeapon(activeWeapon === 1 ? 2 : 1); };
-
         const clock = new THREE.Clock(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
         function animate() {
-            requestAnimationFrame(animate); const dt = Math.min(clock.getDelta(), 0.05); let isSprinting = false;
+            requestAnimationFrame(animate); const dt = Math.min(clock.getDelta(), 0.05); let isSprinting = false, moving = false;
             if (laserTimer > 0 && (laserTimer -= dt) <= 0) toolLaser.visible = false;
-            handGroup.position.z += (-0.5 - handGroup.position.z) * 14 * dt;
             if (grabbed) clawGroup.rotation.z += 5 * dt;
 
             if (document.pointerLockElement) {
@@ -416,12 +437,15 @@
                 right.crossVectors(fwd, camera.up).normalize(); move.set(0, 0, 0);
                 if (keys.KeyW) move.add(fwd); if (keys.KeyS) move.sub(fwd); if (keys.KeyD) move.add(right); if (keys.KeyA) move.sub(right);
                 if (noclip && keys.Space) move.y += 1;
-                const moving = move.lengthSq() > 0; if (moving) move.normalize();
+                moving = move.lengthSq() > 0; if (moving) move.normalize();
                 isSprinting = moving && (keys.ShiftLeft || keys.ShiftRight); const spd = isSprinting ? (noclip ? 22 : 11) : (noclip ? 12 : 7.5);
                 if (noclip) player.position.vadd(new CANNON.Vec3(move.x * spd * dt, move.y * spd * dt, move.z * spd * dt), player.position);
                 else if (moving) { player.velocity.x = move.x * spd; player.velocity.z = move.z * spd; }
                 else if (canJump) { player.velocity.x = 0; player.velocity.z = 0; player.force.y += 22 * player.mass * (1 - groundNormal.y); }
-                if (!noclip && moving && canJump && (stepTimer += dt * (isSprinting ? 12 : 8)) > Math.PI) { stepTimer = 0; playTone(80, 35, 0.07, 'sine', isSprinting ? 0.05 : 0.025, 300); }
+                if (!noclip && moving && canJump) {
+                    const prevBob = bobTimer; bobTimer += dt * (isSprinting ? 14 : 9);
+                    if (Math.floor(bobTimer / Math.PI) > Math.floor(prevBob / Math.PI)) sfx.step(isSprinting);
+                }
             } else if (!noclip) { player.velocity.x *= 0.85; player.velocity.z *= 0.85; }
 
             const targetFov = isSprinting ? 85 : 75;
@@ -435,18 +459,36 @@
                 const tip = new THREE.Vector3(); gCore.getWorldPosition(tip); beam.geometry.setFromPoints([tip, grabbed.mesh.position]);
             }
 
-            const thrustOn = Boolean(document.pointerLockElement && keys.KeyT);
+            let anyThrust = false;
             for (const tr of thrusters) {
-                tr.flame.visible = thrustOn;
-                if (thrustOn) { tr.body.wakeUp(); tr.body.applyLocalForce(new CANNON.Vec3(tr.localDir.x * 1600, tr.localDir.y * 1600, tr.localDir.z * 1600), tr.localPos); }
+                const on = Boolean(document.pointerLockElement && keys[tr.key]);
+                tr.flame.visible = on;
+                if (on) { anyThrust = true; tr.body.wakeUp(); tr.body.applyLocalForce(new CANNON.Vec3(tr.localDir.x * 1600, tr.localDir.y * 1600, tr.localDir.z * 1600), tr.localPos); }
             }
+            jetGain.gain.setTargetAtTime(anyThrust ? 0.22 : 0, audioCtx.currentTime, 0.05);
+
+            const wDir = (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0);
+            for (const w of wheels) {
+                if (wDir !== 0) { w.c.enableMotor(); w.c.setMotorSpeed(wDir * 14); w.c.setMotorMaxForce(280); w.wheelBody.wakeUp(); }
+                else w.c.disableMotor();
+            }
+
             for (let i = explosions.length - 1; i >= 0; i--) {
                 const ex = explosions[i]; ex.t += dt; ex.mesh.scale.setScalar(1 + ex.t * 28); ex.mesh.material.opacity = 1 - ex.t * 2.5;
                 if (ex.t > 0.4) { scene.remove(ex.mesh); explosions.splice(i, 1); }
             }
 
+            wasGrounded = canJump; canJump = false;
             world.step(1 / 60, dt, 3);
-            camera.position.set(player.position.x, player.position.y + 1.6 + (!noclip && isSprinting ? Math.sin(stepTimer * 2) * 0.05 : 0), player.position.z);
+
+            const bobAmp = (!noclip && moving && wasGrounded) ? (isSprinting ? 0.085 : 0.035) : 0;
+            const bobY = Math.sin(bobTimer * 2) * bobAmp;
+            const bobX = Math.cos(bobTimer) * bobAmp * 0.7;
+            camera.position.set(player.position.x, player.position.y + 1.6 + bobY, player.position.z);
+            handGroup.position.x += (0.32 + bobX * 0.35 - handGroup.position.x) * 14 * dt;
+            handGroup.position.y += (-0.25 + bobY * 0.45 - handGroup.position.y) * 14 * dt;
+            handGroup.position.z += (-0.5 - handGroup.position.z) * 14 * dt;
+
             for (const r of constraints) if (r.line) { const p1 = r.b1.pointToWorldFrame(r.l1), p2 = r.b2.pointToWorldFrame(r.l2); r.line.geometry.setFromPoints([new THREE.Vector3(p1.x, p1.y, p1.z), new THREE.Vector3(p2.x, p2.y, p2.z)]); }
             for (const o of objects) { o.mesh.position.copy(o.body.position); o.mesh.quaternion.copy(o.body.quaternion); if (!o.frozen && o.body.position.y < -25) { o.body.position.set(0, 8, 0); o.body.velocity.set(0, 0, 0); } }
             renderer.render(scene, camera);
