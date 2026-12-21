@@ -62,21 +62,32 @@
         const CANNON = await import(base + 'cannon-es@0.20.0/+esm');
 
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        function playTone(f1, f2, dur, type = 'sine', vol = 0.15) {
+        const noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.4, audioCtx.sampleRate);
+        const nData = noiseBuf.getChannelData(0); for (let i = 0; i < nData.length; i++) nData[i] = Math.random() * 2 - 1;
+
+        function playTone(f1, f2, dur, type = 'sine', vol = 0.12, cutoff = 2200) {
             if (audioCtx.state === 'suspended') audioCtx.resume();
-            const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-            osc.type = type; osc.frequency.setValueAtTime(f1, audioCtx.currentTime);
-            osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), audioCtx.currentTime + dur);
-            gain.gain.setValueAtTime(vol, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-            osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + dur);
+            const t = audioCtx.currentTime, osc = audioCtx.createOscillator(), flt = audioCtx.createBiquadFilter(), gain = audioCtx.createGain();
+            osc.type = type; osc.frequency.setValueAtTime(f1, t); osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
+            flt.type = 'lowpass'; flt.frequency.setValueAtTime(cutoff, t);
+            gain.gain.setValueAtTime(0.001, t); gain.gain.linearRampToValueAtTime(vol, t + 0.012); gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            osc.connect(flt); flt.connect(gain); gain.connect(audioCtx.destination); osc.start(t); osc.stop(t + dur);
+        }
+        function playNoise(dur, cutoff, vol) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const t = audioCtx.currentTime, src = audioCtx.createBufferSource(), flt = audioCtx.createBiquadFilter(), gain = audioCtx.createGain();
+            src.buffer = noiseBuf; flt.type = 'lowpass'; flt.frequency.setValueAtTime(cutoff, t);
+            gain.gain.setValueAtTime(vol, t); gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            src.connect(flt); flt.connect(gain); gain.connect(audioCtx.destination); src.start(t); src.stop(t + dur);
         }
         const sfx = {
-            grab: () => playTone(260, 580, 0.14, 'sine', 0.15), drop: () => playTone(420, 180, 0.12, 'sine', 0.12),
-            punt: () => { playTone(160, 45, 0.28, 'sawtooth', 0.25); playTone(520, 120, 0.18, 'triangle', 0.18); },
-            spawn: () => playTone(380, 760, 0.16, 'triangle', 0.14),
-            tool: () => { playTone(900, 1400, 0.08, 'square', 0.1); playTone(600, 1100, 0.12, 'sine', 0.14); },
-            remove: () => playTone(480, 70, 0.18, 'sawtooth', 0.18),
-            hit: (v) => playTone(110 + Math.random() * 50, 35, 0.09, 'triangle', Math.min(0.22, v * 0.015))
+            grab: () => { playTone(220, 440, 0.16, 'sine', 0.1); playTone(330, 660, 0.16, 'triangle', 0.06, 1500); },
+            drop: () => { playTone(360, 160, 0.14, 'sine', 0.09); playTone(240, 110, 0.14, 'triangle', 0.05, 1200); },
+            punt: () => { playTone(150, 38, 0.32, 'sawtooth', 0.18, 900); playNoise(0.22, 1100, 0.22); },
+            spawn: () => { playTone(440, 660, 0.14, 'sine', 0.08); setTimeout(() => playTone(660, 880, 0.16, 'sine', 0.08), 55); },
+            tool: () => { playTone(780, 1180, 0.09, 'sine', 0.09); playTone(1170, 1560, 0.07, 'triangle', 0.05, 2500); },
+            remove: () => { playTone(420, 90, 0.2, 'triangle', 0.14, 1200); playNoise(0.12, 800, 0.1); },
+            hit: (v) => { const vol = Math.min(0.18, v * 0.012); playTone(95 + Math.random() * 45, 32, 0.11, 'triangle', vol, 480); playNoise(0.06, 420, vol * 0.7); }
         };
 
         const scene = new THREE.Scene(); scene.background = new THREE.Color(0x87CEEB); scene.fog = new THREE.FogExp2(0x87CEEB, 0.004);
@@ -162,9 +173,14 @@
         const player = new CANNON.Body({ mass: 75, material: plrMat, fixedRotation: true, position: new CANNON.Vec3(0, 3, 14) });
         player.addShape(new CANNON.Sphere(0.5), new CANNON.Vec3(0, 0.5, 0)); player.addShape(new CANNON.Sphere(0.5), new CANNON.Vec3(0, 1.25, 0));
         world.addBody(player);
-        let canJump = false;
-        player.addEventListener('collide', (e) => { if ((e.contact.bi.id === player.id ? e.contact.ni.negate() : e.contact.ni).y > 0.5) canJump = true; });
-        let activeWeapon = 1, ropeFirstBody = null, ropeFirstLocal = null, grabbed = null, holdDist = 4, laserTimer = 0, menuOpen = false, stepTimer = 0;
+        let canJump = false, grabbed = null;
+        player.addEventListener('collide', (e) => {
+            const other = e.contact.bi.id === player.id ? e.contact.bj : e.contact.bi;
+            const n = e.contact.bi.id === player.id ? e.contact.ni.negate() : e.contact.ni;
+            if (n.y > 0.5) canJump = true;
+            if (grabbed && other === grabbed.body && n.y > 0.25) release(); // Сброс при попытке встать на удерживаемый предмет
+        });
+        let activeWeapon = 1, ropeFirstBody = null, ropeFirstLocal = null, holdDist = 4, laserTimer = 0, menuOpen = false, stepTimer = 0;
         const slot1 = document.getElementById('slot-1'), slot2 = document.getElementById('slot-2'), hintEl = document.getElementById('weapon-hint');
         const crossEl = document.getElementById('crosshair'), pauseEl = document.getElementById('pause'), spawnEl = document.getElementById('spawn-menu');
         const keys = {}, ray = new THREE.Raycaster(), beam = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x00e5ff }));
@@ -177,7 +193,7 @@
             crossEl.classList.toggle('tool', num === 2);
             hintEl.innerHTML = num === 1 ? '<span class="key">ЛКМ</span> Держать | <span class="key">ПКМ</span> Бросить | <span class="key">Колёсико</span> Дистанция'
                 : '<span class="key">ЛКМ</span> Верёвка (2 клика) | <span class="key">ПКМ</span> Удалить | <span class="key">R</span> Убрать верёвки';
-            playTone(300 + num * 120, 450 + num * 120, 0.07, 'sine', 0.1);
+            playTone(320 + num * 110, 480 + num * 110, 0.08, 'sine', 0.08);
         }
         document.getElementById('play-btn').onclick = () => { if (audioCtx.state === 'suspended') audioCtx.resume(); controls.lock(); };
         controls.addEventListener('lock', () => { pauseEl.style.display = spawnEl.style.display = 'none'; menuOpen = false; });
@@ -208,8 +224,13 @@
             if (!controls.isLocked) return; ray.setFromCamera(new THREE.Vector2(0, 0), camera);
             const hits = ray.intersectObjects(objects.map(o => o.mesh)), hit = hits.length && hits[0].distance < 22 ? hits[0] : null;
             if (activeWeapon === 1) {
-                if (e.button === 0 && hit && hit.distance < 16) { grabbed = meshMap.get(hit.object); holdDist = Math.max(2.5, Math.min(hit.distance, 7)); grabbed.body.angularDamping = 0.92; beam.visible = true; crossEl.classList.add('active'); sfx.grab(); }
-                else if (e.button === 2 && grabbed) { const body = grabbed.body, dir = new THREE.Vector3(); camera.getWorldDirection(dir); release(true); body.velocity.set(dir.x * 26, dir.y * 26 + 3, dir.z * 26); sfx.punt(); }
+                if (e.button === 0 && hit && hit.distance < 16) {
+                    const item = meshMap.get(hit.object);
+                    if (player.position.y >= item.body.position.y + 0.5 && Math.hypot(player.position.x - item.body.position.x, player.position.z - item.body.position.z) < 2.2) return;
+                    grabbed = item; holdDist = Math.max(2.5, Math.min(hit.distance, 7)); grabbed.body.angularDamping = 0.92; beam.visible = true; crossEl.classList.add('active'); sfx.grab();
+                } else if (e.button === 2 && grabbed) {
+                    const body = grabbed.body, dir = new THREE.Vector3(); camera.getWorldDirection(dir); release(true); body.velocity.set(dir.x * 26, dir.y * 26 + 3, dir.z * 26); sfx.punt();
+                }
             } else if (activeWeapon === 2 && hit) {
                 const item = meshMap.get(hit.object), tip = new THREE.Vector3(); tBarrel.getWorldPosition(tip);
                 toolLaser.geometry.setFromPoints([tip, hit.point]); toolLaser.visible = true; laserTimer = 0.12; handGroup.position.z = -0.44;
@@ -243,7 +264,7 @@
                 const moving = move.lengthSq() > 0; if (moving) move.normalize();
                 isSprinting = moving && (keys.ShiftLeft || keys.ShiftRight); const spd = isSprinting ? 11.0 : 7.5;
                 player.velocity.x = move.x * spd; player.velocity.z = move.z * spd;
-                if (moving && canJump && (stepTimer += dt * (isSprinting ? 12 : 8)) > Math.PI) { stepTimer = 0; playTone(95, 45, 0.06, 'sine', isSprinting ? 0.08 : 0.04); }
+                if (moving && canJump && (stepTimer += dt * (isSprinting ? 12 : 8)) > Math.PI) { stepTimer = 0; playTone(80, 35, 0.07, 'sine', isSprinting ? 0.05 : 0.025, 300); }
             } else { player.velocity.x *= 0.85; player.velocity.z *= 0.85; }
             const targetFov = isSprinting ? 85 : 75;
             if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov += (targetFov - camera.fov) * 8 * dt; camera.updateProjectionMatrix(); }
@@ -261,6 +282,7 @@
         }
         onresize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); };
         animate();
-    </script>
-</body>
-</html>
+    /script
+/body
+/html
+        
