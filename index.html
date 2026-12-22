@@ -485,7 +485,7 @@
                         const axisA = item.body.quaternion.inverse().vmult(new CANNON.Vec3(n.x, n.y, n.z));
                         const sideSign = (axisA.x + axisA.z) >= 0 ? 1 : -1;
                         const hc = new CANNON.HingeConstraint(item.body, wItem.body, { pivotA, axisA, pivotB: new CANNON.Vec3(0, 0, 0), axisB: new CANNON.Vec3(0, 1, 0), collideConnected: false });
-                        world.addConstraint(hc); wheels.push({ chassis: item.body, wheelBody: wItem.body, c: hc, sign: sideSign });
+                         world.addConstraint(hc); wheels.push({ chassis: item.body, wheelBody: wItem.body, c: hc, sign: sideSign });
                     } else if (toolMode === 5 && item.ragdoll) {
                         const rg = item.ragdoll; rg.standing = !rg.standing; sfx.freeze();
                         const basePos = rg.parts[2].body.position;
