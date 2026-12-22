@@ -46,6 +46,19 @@
     </div>
     <div id="pause"><h1>3D SANDBOX</h1><button id="play-btn">Играть</button></div>
     <div id="spawn-menu">
+            <div id="tool-menu" style="position:fixed;inset:0;background:rgba(10,15,22,0.65);backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;color:#fff;z-index:24;">
+        <div class="spawn-box" style="width:420px;">
+            <h3>Режимы Тулгана (C — закрыть)</h3>
+            <div class="spawn-grid" style="grid-template-columns:repeat(2,1fr);">
+                <button class="spawn-item tool-pick" data-mode="0">🪢 Верёвка</button>
+                <button class="spawn-item tool-pick" data-mode="1">🔗 Сварка</button>
+                <button class="spawn-item tool-pick" data-mode="2">🚀 Трастер [T]</button>
+                <button class="spawn-item tool-pick" data-mode="3">🌀 Трастер [G]</button>
+                <button class="spawn-item tool-pick" data-mode="4">🛞 Колесо [↑↓]</button>
+                <button class="spawn-item tool-pick" data-mode="5">🧍 Стойка / Рэгдолл</button>
+            </div>
+        </div>
+    </div>
         <div class="spawn-box">
             <h3>Спавн объектов и настройки (Q — закрыть)</h3>
             <div class="spawn-grid">
@@ -262,20 +275,28 @@
             if (type === 'plank') makeProp(new THREE.BoxGeometry(3.6, 0.28, 1.1), new CANNON.Box(new CANNON.Vec3(1.8, 0.14, 0.55)), pos, 30, col, { halfH: 0.25 });
             if (type === 'barrel') makeProp(new THREE.CylinderGeometry(0.55, 0.55, 1.45, 20), new CANNON.Cylinder(0.55, 0.55, 1.45, 20), pos, 26, 0xdc2626, { isBarrel: true, halfH: 0.75, customMat: new THREE.MeshStandardMaterial({ map: barrelTex, roughness: 0.4 }) });
             if (type === 'trampoline') makeProp(new THREE.CylinderGeometry(1.7, 1.8, 0.3, 24), new CANNON.Cylinder(1.7, 1.8, 0.3, 24), pos, 85, 0x9333ea, { isTrampoline: true, halfH: 0.2 });
-            if (type === 'ragdoll') {
-                const head = makeProp(new THREE.SphereGeometry(0.24, 14, 14), new CANNON.Sphere(0.24), pos.clone().add(new THREE.Vector3(0, 1.15, 0)), 5, 0xfde047, { halfH: 0.25 });
-                const chest = makeProp(new THREE.BoxGeometry(0.52, 0.65, 0.28), new CANNON.Box(new CANNON.Vec3(0.26, 0.32, 0.14)), pos.clone().add(new THREE.Vector3(0, 0.55, 0)), 14, 0x2563eb, { halfH: 0.35 });
-                const pelvis = makeProp(new THREE.BoxGeometry(0.46, 0.3, 0.26), new CANNON.Box(new CANNON.Vec3(0.23, 0.15, 0.13)), pos.clone().add(new THREE.Vector3(0, 0.05, 0)), 10, 0x1e293b, { halfH: 0.2 });
-                const armL = makeProp(new THREE.CylinderGeometry(0.08, 0.07, 0.65, 8), new CANNON.Cylinder(0.08, 0.07, 0.65, 8), pos.clone().add(new THREE.Vector3(-0.38, 0.55, 0)), 4, 0xfde047, { halfH: 0.35 });
-                const armR = makeProp(new THREE.CylinderGeometry(0.08, 0.07, 0.65, 8), new CANNON.Cylinder(0.08, 0.07, 0.65, 8), pos.clone().add(new THREE.Vector3(0.38, 0.55, 0)), 4, 0xfde047, { halfH: 0.35 });
-                const legL = makeProp(new THREE.CylinderGeometry(0.09, 0.08, 0.78, 8), new CANNON.Cylinder(0.09, 0.08, 0.78, 8), pos.clone().add(new THREE.Vector3(-0.14, -0.52, 0)), 6, 0x334155, { halfH: 0.4 });
-                const legR = makeProp(new THREE.CylinderGeometry(0.09, 0.08, 0.78, 8), new CANNON.Cylinder(0.09, 0.08, 0.78, 8), pos.clone().add(new THREE.Vector3(0.14, -0.52, 0)), 6, 0x334155, { halfH: 0.4 });
-                const links = [
-                    [head.body, [0, -0.26, 0], chest.body, [0, 0.35, 0]], [chest.body, [0, -0.34, 0], pelvis.body, [0, 0.17, 0]],
-                    [chest.body, [-0.32, 0.26, 0], armL.body, [0, 0.3, 0]], [chest.body, [0.32, 0.26, 0], armR.body, [0, 0.3, 0]],
-                    [pelvis.body, [-0.14, -0.16, 0], legL.body, [0, 0.38, 0]], [pelvis.body, [0.14, -0.16, 0], legR.body, [0, 0.38, 0]]
-                ];
-                links.forEach(([b1, p1, b2, p2]) => { const c = new CANNON.PointToPointConstraint(b1, new CANNON.Vec3(...p1), b2, new CANNON.Vec3(...p2)); world.addConstraint(c); constraints.push({ b1, b2, c }); });
+                        if (type === 'ragdoll') {
+                const parts = [], grp = { parts, standing: false };
+                const addPart = (g, s, off, m, col, hh) => {
+                    const it = makeProp(g, s, pos.clone().add(new THREE.Vector3(...off)), m, col, { halfH: hh, ragdoll: grp, relOff: off });
+                    it.body.angularDamping = 0.65; parts.push(it); return it;
+                };
+                const head = addPart(new THREE.SphereGeometry(0.24, 14, 14), new CANNON.Sphere(0.24), [0, 1.15, 0], 5, 0xfde047, 0.25);
+                const chest = addPart(new THREE.BoxGeometry(0.52, 0.65, 0.28), new CANNON.Box(new CANNON.Vec3(0.26, 0.32, 0.14)), [0, 0.55, 0], 16, 0x2563eb, 0.35);
+                const pelvis = addPart(new THREE.BoxGeometry(0.46, 0.3, 0.26), new CANNON.Box(new CANNON.Vec3(0.23, 0.15, 0.13)), [0, 0.05, 0], 14, 0x1e293b, 0.2);
+                const armL = addPart(new THREE.CylinderGeometry(0.08, 0.07, 0.65, 8), new CANNON.Cylinder(0.08, 0.07, 0.65, 8), [-0.38, 0.55, 0], 4, 0xfde047, 0.35);
+                const armR = addPart(new THREE.CylinderGeometry(0.08, 0.07, 0.65, 8), new CANNON.Cylinder(0.08, 0.07, 0.65, 8), [0.38, 0.55, 0], 4, 0xfde047, 0.35);
+                const legL = addPart(new THREE.CylinderGeometry(0.09, 0.08, 0.78, 8), new CANNON.Cylinder(0.09, 0.08, 0.78, 8), [-0.14, -0.52, 0], 7, 0x334155, 0.4);
+                const legR = addPart(new THREE.CylinderGeometry(0.09, 0.08, 0.78, 8), new CANNON.Cylinder(0.09, 0.08, 0.78, 8), [0.14, -0.52, 0], 7, 0x334155, 0.4);
+                const addCone = (b1, p1, b2, p2) => {
+                    const c = new CANNON.ConeTwistConstraint(b1, b2, { pivotA: new CANNON.Vec3(...p1), pivotB: new CANNON.Vec3(...p2), axisA: CANNON.Vec3.UNIT_Y, axisB: CANNON.Vec3.UNIT_Y, angle: 0.55, twistAngle: 0.45 });
+                    world.addConstraint(c); constraints.push({ b1, b2, c });
+                };
+                addCone(head.body, [0, -0.26, 0], chest.body, [0, 0.35, 0]);
+                addCone(chest.body, [0, -0.34, 0], pelvis.body, [0, 0.17, 0]);
+                [[chest.body, [-0.32, 0.26, 0], armL.body, [0, 0.3, 0]], [chest.body, [0.32, 0.26, 0], armR.body, [0, 0.3, 0]],
+                 [pelvis.body, [-0.14, -0.16, 0], legL.body, [0, 0.38, 0]], [pelvis.body, [0.14, -0.16, 0], legR.body, [0, 0.38, 0]]
+                ].forEach(([b1, p1, b2, p2]) => { const c = new CANNON.PointToPointConstraint(b1, new CANNON.Vec3(...p1), b2, new CANNON.Vec3(...p2)); world.addConstraint(c); constraints.push({ b1, b2, c }); });
             }
             if (playSnd) sfx.spawn();
         }
@@ -295,7 +316,12 @@
             if (n.y > 0.5) { canJump = true; groundNormal.copy(n); }
         });
         let activeWeapon = 1, toolMode = 0, firstBody = null, firstLocal = null, holdDist = 4, laserTimer = 0, menuOpen = false, bobTimer = 0;
-        const toolNames = ['Верёвка', 'Сварка', 'Трастер [T]', 'Трастер [G]', 'Колесо [↑↓]'];
+                const toolNames = ['Верёвка', 'Сварка', 'Трастер [T]', 'Трастер [G]', 'Колесо [↑↓]', 'Стойка / Рэгдолл'];
+        const toolEl = document.getElementById('tool-menu');
+        document.querySelectorAll('.tool-pick').forEach(b => b.onclick = () => {
+            toolMode = Number(b.dataset.mode); modeLbl.textContent = toolNames[toolMode]; firstBody = null;
+            updateHints(); sfx.tool(); menuOpen = false; toolEl.style.display = 'none'; controls.lock();
+        });
         const slot1 = document.getElementById('slot-1'), slot2 = document.getElementById('slot-2'), modeLbl = document.getElementById('tool-mode-lbl');
         const hintEl = document.getElementById('weapon-hint'), crossEl = document.getElementById('crosshair'), pauseEl = document.getElementById('pause'), spawnEl = document.getElementById('spawn-menu');
         const keys = {}, ray = new THREE.Raycaster(), beam = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x00e5ff }));
@@ -325,7 +351,7 @@
         }
 
         document.getElementById('play-btn').onclick = () => { if (audioCtx.state === 'suspended') audioCtx.resume(); controls.lock(); };
-        controls.addEventListener('lock', () => { pauseEl.style.display = spawnEl.style.display = 'none'; menuOpen = false; });
+        controls.addEventListener('lock', () => { pauseEl.style.display = spawnEl.style.display = 'none'; toolEl.style.display = 'none'; menuOpen = false; });
         controls.addEventListener('unlock', () => { release(); document.body.style.cursor = 'auto'; if (!menuOpen) pauseEl.style.display = 'flex'; });
         const forceUnlock = () => { if (document.pointerLockElement) document.exitPointerLock(); document.body.style.cursor = 'auto'; };
         addEventListener('beforeunload', forceUnlock); addEventListener('pagehide', forceUnlock); addEventListener('blur', forceUnlock);
@@ -391,7 +417,14 @@
             if (e.code === 'KeyF') { flashlight.intensity = flashlight.intensity > 0 ? 0 : 3.5; playTone(600, 800, 0.05, 'sine', 0.08); }
             if (e.code === 'KeyV') document.getElementById('btn-noclip').click();
             if (e.code === 'KeyX') { for (let i = constraints.length - 1; i >= 0; i--) { world.removeConstraint(constraints[i].c); if (constraints[i].line) scene.remove(constraints[i].line); constraints.splice(i, 1); } firstBody = null; sfx.remove(); }
-            if (e.code === 'KeyC' && activeWeapon === 2) { toolMode = (toolMode + 1) % 5; modeLbl.textContent = toolNames[toolMode]; firstBody = null; updateHints(); sfx.tool(); }
+                        if (e.code === 'KeyC') {
+                if (activeWeapon !== 2) setWeapon(2);
+                if (!controls.isLocked && !menuOpen) return;
+                menuOpen = !menuOpen;
+                if (menuOpen) { release(); toolEl.style.display = 'flex'; controls.unlock(); }
+                else { toolEl.style.display = 'none'; controls.lock(); }
+                return;
+            }
             if (e.code === 'KeyR' && grabbed) {
                 const b = grabbed.body; b.mass = 0; b.type = CANNON.Body.STATIC; b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.updateMassProperties();
                 grabbed.frozen = true; sfx.freeze(); release(true);
@@ -453,6 +486,20 @@
                         const sideSign = (axisA.x + axisA.z) >= 0 ? 1 : -1;
                         const hc = new CANNON.HingeConstraint(item.body, wItem.body, { pivotA, axisA, pivotB: new CANNON.Vec3(0, 0, 0), axisB: new CANNON.Vec3(0, 1, 0), collideConnected: false });
                         world.addConstraint(hc); wheels.push({ chassis: item.body, wheelBody: wItem.body, c: hc, sign: sideSign });
+                                            } else if (toolMode === 5 && item.ragdoll) {
+                        const rg = item.ragdoll; rg.standing = !rg.standing; sfx.freeze();
+                        const basePos = rg.parts[2].body.position;
+                        const groundY = Math.max(0.92, basePos.y);
+                        rg.parts.forEach(p => {
+                            if (rg.standing) {
+                                p.body.type = CANNON.Body.STATIC; p.body.mass = 0; p.body.updateMassProperties();
+                                p.body.position.set(basePos.x + p.relOff[0], groundY + p.relOff[1], basePos.z + p.relOff[2]);
+                                p.body.quaternion.set(0, 0, 0, 1); p.body.velocity.set(0, 0, 0); p.body.angularVelocity.set(0, 0, 0);
+                            } else {
+                                p.body.type = CANNON.Body.DYNAMIC; p.body.mass = p.origMass; p.body.updateMassProperties(); p.body.wakeUp();
+                            }
+                        });
+                    }
                     }
                 } else if (e.button === 2) { if (firstBody === item.body) firstBody = null; removeObject(item); sfx.remove(); }
             }
