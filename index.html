@@ -486,7 +486,7 @@
                         const sideSign = (axisA.x + axisA.z) >= 0 ? 1 : -1;
                         const hc = new CANNON.HingeConstraint(item.body, wItem.body, { pivotA, axisA, pivotB: new CANNON.Vec3(0, 0, 0), axisB: new CANNON.Vec3(0, 1, 0), collideConnected: false });
                         world.addConstraint(hc); wheels.push({ chassis: item.body, wheelBody: wItem.body, c: hc, sign: sideSign });
-                                            } else if (toolMode === 5 && item.ragdoll) {
+                    } else if (toolMode === 5 && item.ragdoll) {
                         const rg = item.ragdoll; rg.standing = !rg.standing; sfx.freeze();
                         const basePos = rg.parts[2].body.position;
                         const groundY = Math.max(0.92, basePos.y);
@@ -501,7 +501,8 @@
                         });
                     }
                 } else if (e.button === 2) { if (firstBody === item.body) firstBody = null; removeObject(item); sfx.remove(); }
-            };
+            }
+        };
         onmouseup = (e) => { if (e.button === 0 && activeWeapon === 1) release(); };
         onwheel = (e) => { if (grabbed) holdDist = Math.max(2.2, Math.min(holdDist - e.deltaY * 0.003, 10)); else if (document.pointerLockElement) setWeapon(activeWeapon === 1 ? 2 : 1); };
         const clock = new THREE.Clock(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
