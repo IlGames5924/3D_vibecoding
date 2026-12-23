@@ -2,575 +2,152 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>3D Sandbox Pro</title>
+    <title>3D Open World Drive</title>
     <style>
         * { box-sizing: border-box; user-select: none; margin: 0; padding: 0; }
         body, html { width: 100%; height: 100%; overflow: hidden; font-family: 'Segoe UI', sans-serif; background: #87CEEB; }
-        #crosshair {
-            position: fixed; top: 50%; left: 50%; width: 8px; height: 8px; background: #fff;
-            border: 1.5px solid #000; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; z-index: 10; transition: 0.1s;
-        }
-        #crosshair.active { transform: translate(-50%, -50%) scale(1.6); background: #00e5ff; }
-        #crosshair.tool { background: #facc15; transform: translate(-50%, -50%) scale(1.3); }
-        #hud {
-            position: fixed; top: 14px; left: 14px; background: rgba(15, 20, 28, 0.72); backdrop-filter: blur(6px);
-            color: #f1f5f9; padding: 12px 16px; border-radius: 10px; font-size: 12.5px; line-height: 1.65; pointer-events: none; z-index: 10;
-        }
-        #weapon-bar { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 10; pointer-events: none; }
-        .w-slot { background: rgba(15, 20, 28, 0.7); color: #94a3b8; padding: 8px 16px; border-radius: 8px; border: 1.5px solid rgba(255,255,255,0.15); font-size: 13px; font-weight: bold; }
-        .w-slot.active { background: rgba(37, 99, 235, 0.88); color: #fff; border-color: #60a5fa; }
-        .key { background: rgba(255,255,255,0.2); padding: 1px 5px; border-radius: 4px; font-weight: bold; color: #fff; }
-        #pause, #spawn-menu {
-            position: fixed; inset: 0; background: rgba(10, 15, 22, 0.75); backdrop-filter: blur(7px);
-            display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; z-index: 20;
-        }
-        #spawn-menu { display: none; z-index: 25; }
-        #play-btn { margin-top: 20px; padding: 12px 42px; font-size: 18px; font-weight: bold; background: #2563eb; color: #fff; border: none; border-radius: 8px; cursor: pointer; }
-        .spawn-box { background: rgba(20, 27, 38, 0.94); border: 1px solid rgba(255,255,255,0.2); padding: 20px; border-radius: 14px; width: 520px; max-width: 92%; }
-        .spawn-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
-        .spawn-item, .util-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 11px 6px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 12px; }
-        .spawn-item:hover, .util-btn:hover { background: rgba(56, 189, 248, 0.3); border-color: #38bdf8; }
-        .util-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.15); }
-        .util-btn.danger { background: rgba(239, 68, 68, 0.25); border-color: rgba(239, 68, 68, 0.5); }
+        #hud { position: fixed; top: 14px; left: 14px; background: rgba(15,23,42,0.8); backdrop-filter: blur(6px); color: #f8fafc; padding: 10px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.6; z-index: 10; }
+        .key { background: rgba(255,255,255,0.18); padding: 1px 6px; border-radius: 4px; font-weight: bold; color: #38bdf8; }
+        #speedo { position: fixed; bottom: 18px; right: 20px; background: rgba(15,23,42,0.85); color: #fff; padding: 12px 20px; border-radius: 12px; text-align: right; border: 1px solid rgba(255,255,255,0.15); z-index: 10; }
+        #speed-val { font-size: 36px; font-weight: 800; color: #38bdf8; line-height: 1; }
+        #nitro-wrap { width: 120px; height: 6px; background: rgba(255,255,255,0.15); border-radius: 3px; margin-top: 6px; overflow: hidden; }
+        #nitro-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #f97316, #facc15); }
+        #start { position: fixed; inset: 0; background: rgba(10,15,28,0.8); backdrop-filter: blur(8px); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; z-index: 20; }
+        #start-btn { margin-top: 16px; padding: 12px 40px; font-size: 18px; font-weight: bold; background: #2563eb; color: #fff; border: none; border-radius: 8px; cursor: pointer; }
     </style>
 </head>
 <body>
-    <div id="crosshair"></div>
     <div id="hud">
-        <div><span class="key">WASD</span> Ходьба | <span class="key">Shift</span> Бег | <span class="key">Space</span> Прыжок | <span class="key">F</span> Фонарь | <span class="key">Q</span> Меню</div>
-        <div id="weapon-hint"><span class="key">ЛКМ</span> Держать | <span class="key">ПКМ</span> Бросить | <span class="key">R</span> Фриз | <span class="key">E + Мышь</span> Крутить</div>
+        <div><span class="key">WASD</span> Езда | <span class="key">Space</span> Дрифт | <span class="key">Shift</span> Нитро</div>
+        <div><span class="key">R</span> Перевернуть | <span class="key">C</span> Камера | <span class="key">N</span> День/Ночь</div>
     </div>
-    <div id="weapon-bar">
-        <div class="w-slot active" id="slot-1">[1] Грави-пушка</div>
-        <div class="w-slot" id="slot-2">[2] Тулган: <span id="tool-mode-lbl">Верёвка</span> (<span class="key">C</span>)</div>
-    </div>
-    <div id="pause"><h1>3D SANDBOX</h1><button id="play-btn">Играть</button></div>
-    <div id="tool-menu" style="position:fixed;inset:0;background:rgba(10,15,22,0.65);backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;color:#fff;z-index:24;">
-        <div class="spawn-box" style="width:420px;">
-            <h3>Режимы Тулгана (C — закрыть)</h3>
-            <div class="spawn-grid" style="grid-template-columns:repeat(2,1fr);">
-                <button class="spawn-item tool-pick" data-mode="0">🪢 Верёвка</button>
-                <button class="spawn-item tool-pick" data-mode="1">🔗 Сварка</button>
-                <button class="spawn-item tool-pick" data-mode="2">🚀 Трастер [T]</button>
-                <button class="spawn-item tool-pick" data-mode="3">🌀 Трастер [G]</button>
-                <button class="spawn-item tool-pick" data-mode="4">🛞 Колесо [↑↓]</button>
-                <button class="spawn-item tool-pick" data-mode="5">🧍 Стойка / Рэгдолл</button>
-            </div>
-        </div>
-    </div>
-    <div id="spawn-menu">
-        <div class="spawn-box">
-            <h3>Спавн объектов и настройки (Q — закрыть)</h3>
-            <div class="spawn-grid">
-                <button class="spawn-item" data-type="cube">🟦 Куб</button>
-                <button class="spawn-item" data-type="big_cube">🟧 Бокс</button>
-                <button class="spawn-item" data-type="sphere">⚽ Сфера</button>
-                <button class="spawn-item" data-type="cylinder">🛢️ Бочка</button>
-                <button class="spawn-item" data-type="plank">🪵 Доска</button>
-                <button class="spawn-item" data-type="barrel">🧨 Взрывная</button>
-                <button class="spawn-item" data-type="trampoline">🟣 Батут</button>
-                <button class="spawn-item" data-type="ragdoll">🧍 Манекен</button>
-            </div>
-            <div class="util-grid">
-                <button class="util-btn" id="btn-noclip">🕊️ Полёт: Выкл</button>
-                <button class="util-btn" id="btn-sky">🌓 Небо: День</button>
-                <button class="util-btn danger" id="btn-clear">🗑️ Очистить</button>
-            </div>
-        </div>
-    </div>
+    <div id="speedo"><div id="speed-val">0</div><div style="font-size:11px;color:#94a3b8;">КМ/Ч</div><div id="nitro-wrap"><div id="nitro-bar"></div></div></div>
+    <div id="start"><h1>OPEN WORLD DRIVE</h1><button id="start-btn">Поехали</button></div>
     <script type="module">
         const base = 'https://' + 'cdn.jsdelivr.net/npm/';
         const THREE = await import(base + 'three@0.172.0/+esm');
-        const { PointerLockControls } = await import(base + 'three@0.172.0/examples/jsm/controls/PointerLockControls.js/+esm');
         const CANNON = await import(base + 'cannon-es@0.20.0/+esm');
 
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 1.0, audioCtx.sampleRate);
-        const nData = noiseBuf.getChannelData(0); for (let i = 0; i < nData.length; i++) nData[i] = Math.random() * 2 - 1;
+        const engOsc = audioCtx.createOscillator(), engGain = audioCtx.createGain(), engFlt = audioCtx.createBiquadFilter();
+        engOsc.type = 'sawtooth'; engFlt.type = 'lowpass'; engFlt.frequency.value = 300; engGain.gain.value = 0;
+        engOsc.connect(engFlt); engFlt.connect(engGain); engGain.connect(audioCtx.destination); engOsc.start();
+        let started = false;
+        document.getElementById('start-btn').onclick = () => { if (audioCtx.state === 'suspended') audioCtx.resume(); started = true; document.getElementById('start').style.display = 'none'; };
 
-        function playTone(f1, f2, dur, type = 'sine', vol = 0.14, cutoff = 2200) {
-            if (audioCtx.state === 'suspended') audioCtx.resume();
-            const t = audioCtx.currentTime, osc = audioCtx.createOscillator(), flt = audioCtx.createBiquadFilter(), gain = audioCtx.createGain();
-            osc.type = type; osc.frequency.setValueAtTime(f1, t); osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
-            flt.type = 'lowpass'; flt.frequency.setValueAtTime(cutoff, t);
-            gain.gain.setValueAtTime(0.001, t); gain.gain.linearRampToValueAtTime(vol, t + 0.01); gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-            osc.connect(flt); flt.connect(gain); gain.connect(audioCtx.destination); osc.start(t); osc.stop(t + dur);
+        const scene = new THREE.Scene(); scene.background = new THREE.Color(0x87CEEB); scene.fog = new THREE.FogExp2(0x87CEEB, 0.0022);
+        const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.2, 550);
+        const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; document.body.appendChild(renderer.domElement);
+        const hemi = new THREE.HemisphereLight(0xffffff, 0x3b4856, 0.8); scene.add(hemi);
+        const sun = new THREE.DirectionalLight(0xfff5e4, 1.35); sun.position.set(80, 120, 60); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+        Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140 }); scene.add(sun);
+
+        const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -18, 0) });
+        const gMat = new CANNON.Material('g'), pMat = new CANNON.Material('p');
+        world.addContactMaterial(new CANNON.ContactMaterial(pMat, gMat, { friction: 0.6, restitution: 0.25 }));
+
+        const rc = document.createElement('canvas'); rc.width = rc.height = 512; const rCtx = rc.getContext('2d');
+        rCtx.fillStyle = '#334155'; rCtx.fillRect(0, 0, 512, 512); rCtx.strokeStyle = '#475569'; rCtx.lineWidth = 4; rCtx.strokeRect(0, 0, 512, 512);
+        rCtx.fillStyle = '#facc15'; [20, 190, 360].forEach(y => rCtx.fillRect(252, y, 8, 90));
+        const rTex = new THREE.CanvasTexture(rc); rTex.wrapS = rTex.wrapT = THREE.RepeatWrapping; rTex.repeat.set(36, 36);
+
+        const ground = new THREE.Mesh(new THREE.BoxGeometry(500, 2, 500), new THREE.MeshStandardMaterial({ map: rTex, roughness: 0.85 }));
+        ground.position.y = -1; ground.receiveShadow = true; scene.add(ground);
+        world.addBody(new CANNON.Body({ mass: 0, material: gMat, shape: new CANNON.Box(new CANNON.Vec3(250, 1, 250)), position: new CANNON.Vec3(0, -1, 0) }));
+
+        function addBox(w, h, d, x, y, z, col, rx = 0) {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: col, roughness: 0.75 }));
+            m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = m.receiveShadow = true; scene.add(m);
+            const b = new CANNON.Body({ mass: 0, material: gMat, shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)), position: new CANNON.Vec3(x, y, z) });
+            b.quaternion.setFromEuler(rx, 0, 0); world.addBody(b);
         }
-        function playNoise(dur, cutoff, vol) {
-            if (audioCtx.state === 'suspended') audioCtx.resume();
-            const t = audioCtx.currentTime, src = audioCtx.createBufferSource(), flt = audioCtx.createBiquadFilter(), gain = audioCtx.createGain();
-            src.buffer = noiseBuf; flt.type = 'lowpass'; flt.frequency.setValueAtTime(cutoff, t);
-            gain.gain.setValueAtTime(vol, t); gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-            src.connect(flt); flt.connect(gain); gain.connect(audioCtx.destination); src.start(t); src.stop(t + dur);
+        [[500,8,4,0,4,-250,0x64748b],[500,8,4,0,4,250,0x64748b],[4,8,500,-250,4,0,0x64748b],[4,8,500,250,4,0,0x64748b],
+         [14,0.8,22,0,2.2,-45,0xf97316,0.24],[14,0.8,22,0,2.2,-88,0xf97316,-0.24],[16,1,26,65,3.2,-20,0x0284c7,0.28],
+         [24,34,24,-55,17,-55,0x475569],[28,45,22,55,22.5,-65,0x334155],[30,28,30,-65,14,55,0x64748b],[22,52,22,65,26,65,0x1e293b]
+        ].forEach(a => addBox(...a));
+
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(6.5, 0.35, 12, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+        ring.position.set(0, 9.5, -66); scene.add(ring);
+
+        const props = [];
+        for (let i = 0; i < 28; i++) {
+            const a = (i / 28) * Math.PI * 2, r = 28 + (i % 3) * 18, cone = i % 2 === 0;
+            const mesh = new THREE.Mesh(cone ? new THREE.ConeGeometry(0.55, 1.3, 12) : new THREE.BoxGeometry(1.2, 1.2, 1.2), new THREE.MeshStandardMaterial({ color: cone ? 0xf97316 : 0x38bdf8 }));
+            mesh.castShadow = true; scene.add(mesh);
+            const body = new CANNON.Body({ mass: 12, material: pMat, shape: new CANNON.Box(new CANNON.Vec3(0.55, 0.65, 0.55)), position: new CANNON.Vec3(Math.cos(a) * r, 1.5, Math.sin(a) * r) });
+            world.addBody(body); props.push({ mesh, body });
         }
+        const chassis = new CANNON.Body({ mass: 1250, position: new CANNON.Vec3(0, 2, 15), angularDamping: 0.35 });
+        chassis.addShape(new CANNON.Box(new CANNON.Vec3(1.05, 0.42, 2.25)), new CANNON.Vec3(0, 0.1, 0));
+        chassis.addShape(new CANNON.Box(new CANNON.Vec3(0.92, 0.35, 1.1)), new CANNON.Vec3(0, 0.75, -0.15));
 
-        const jetGain = audioCtx.createGain(); jetGain.gain.value = 0;
-        const jetFlt = audioCtx.createBiquadFilter(); jetFlt.type = 'bandpass'; jetFlt.frequency.value = 240; jetFlt.Q.value = 1.2;
-        const jetSrc = audioCtx.createBufferSource(); jetSrc.buffer = noiseBuf; jetSrc.loop = true;
-        jetSrc.connect(jetFlt); jetFlt.connect(jetGain); jetGain.connect(audioCtx.destination); jetSrc.start();
+        const vehicle = new CANNON.RaycastVehicle({ chassisBody: chassis, indexRightAxis: 0, indexUpAxis: 1, indexForwardAxis: 2 });
+        const wOpts = { radius: 0.44, directionLocal: new CANNON.Vec3(0, -1, 0), suspensionStiffness: 38, suspensionRestLength: 0.35, frictionSlip: 2.6, dampingRelaxation: 2.4, dampingCompression: 4.2, maxSuspensionForce: 100000, rollInfluence: 0.04, axleLocal: new CANNON.Vec3(-1, 0, 0), chassisConnectionPointLocal: new CANNON.Vec3(), maxSuspensionTravel: 0.3, customSlidingRotationalSpeed: -30, useCustomSlidingRotationalSpeed: true };
+        [[-0.98, -0.15, 1.42], [0.98, -0.15, 1.42], [-0.98, -0.15, -1.42], [0.98, -0.15, -1.42]].forEach(([x, y, z]) => { wOpts.chassisConnectionPointLocal.set(x, y, z); vehicle.addWheel(wOpts); });
+        vehicle.addToWorld(world);
 
-        const sfx = {
-            grab: () => { playTone(220, 440, 0.16, 'sine', 0.12); playTone(330, 660, 0.16, 'triangle', 0.07, 1500); },
-            drop: () => playTone(360, 160, 0.14, 'sine', 0.1),
-            punt: () => { playTone(150, 38, 0.32, 'sawtooth', 0.2, 900); playNoise(0.22, 1100, 0.24); },
-            spawn: () => { playTone(440, 660, 0.12, 'sine', 0.1); setTimeout(() => playTone(660, 880, 0.14, 'sine', 0.1), 50); },
-            tool: () => { playTone(780, 1180, 0.09, 'sine', 0.1); playTone(1170, 1560, 0.07, 'triangle', 0.06, 2500); },
-            weld: () => { playTone(140, 90, 0.15, 'sawtooth', 0.15, 800); playNoise(0.14, 2400, 0.13); },
-            wheel: () => { playTone(300, 520, 0.12, 'triangle', 0.11); playNoise(0.08, 1200, 0.09); },
-            freeze: () => { playTone(520, 880, 0.1, 'sine', 0.11); playTone(880, 1200, 0.12, 'sine', 0.09); },
-            boom: () => { playTone(110, 24, 0.65, 'sawtooth', 0.35, 320); playNoise(0.55, 650, 0.35); },
-            bounce: () => playTone(180, 560, 0.22, 'sine', 0.16),
-            jump: () => { playTone(135, 250, 0.13, 'sine', 0.09, 650); playNoise(0.08, 520, 0.05); },
-            land: (v) => { const vol = Math.min(0.24, v * 0.016); playTone(85, 30, 0.15, 'sine', vol, 260); playNoise(0.11, 360, vol * 0.85); },
-            step: (run) => { playTone(run ? 105 : 85, 38, 0.08, 'sine', run ? 0.13 : 0.08, 420); playNoise(0.05, 550, run ? 0.07 : 0.04); },
-            remove: () => { playTone(420, 90, 0.2, 'triangle', 0.15, 1200); playNoise(0.12, 800, 0.11); },
-            hit: (v) => { const vol = Math.min(0.16, v * 0.011); playTone(95 + Math.random() * 45, 32, 0.11, 'triangle', vol, 480); }
-        };
+        const carGrp = new THREE.Group();
+        const bodyM = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.72, 4.5), new THREE.MeshStandardMaterial({ color: 0xe11d48, metalness: 0.55, roughness: 0.25 })); bodyM.position.y = 0.12; bodyM.castShadow = true;
+        const cabM = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.62, 2.2), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.1 })); cabM.position.set(0, 0.74, -0.15);
+        const tailMat = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+        const tailM = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 0.1), tailMat); tailM.position.set(0, 0.25, -2.25);
+        const spotL = new THREE.SpotLight(0xfffbeb, 0, 55, Math.PI / 5, 0.4, 1); spotL.position.set(-0.7, 0.4, 2.2); spotL.target.position.set(-0.7, 0, 14);
+        const spotR = spotL.clone(); spotR.position.x = 0.7; spotR.target.position.set(0.7, 0, 14);
+        carGrp.add(bodyM, cabM, tailM, spotL, spotL.target, spotR, spotR.target); scene.add(carGrp);
 
-        const scene = new THREE.Scene(); scene.background = new THREE.Color(0x87CEEB); scene.fog = new THREE.FogExp2(0x87CEEB, 0.0038);
-        const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 450); scene.add(camera);
-        const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true;
-        document.body.appendChild(renderer.domElement);
-
-        const hemi = new THREE.HemisphereLight(0xffffff, 0x445566, 0.75); scene.add(hemi);
-        const sun = new THREE.DirectionalLight(0xfff5e4, 1.3); sun.position.set(45, 75, 35); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-        Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75 }); scene.add(sun);
-
-        // Облака и звёзды
-        const clouds = new THREE.Group();
-        const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
-        for (let i = 0; i < 22; i++) {
-            const cGrp = new THREE.Group();
-            for (let j = 0; j < 4; j++) {
-                const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2 + Math.random() * 2.5, 1), cloudMat);
-                puff.position.set((j - 1.5) * 3.2, Math.random() * 1.4, (Math.random() - 0.5) * 2.5);
-                puff.scale.y = 0.6; cGrp.add(puff);
-            }
-            cGrp.position.set((Math.random() - 0.5) * 280, 48 + Math.random() * 18, (Math.random() - 0.5) * 280);
-            clouds.add(cGrp);
-        }
-        scene.add(clouds);
-
-        const starGeo = new THREE.BufferGeometry(), starPos = new Float32Array(600 * 3);
-        for (let i = 0; i < 600; i++) {
-            const theta = Math.random() * Math.PI * 2, phi = Math.random() * Math.PI * 0.46;
-            starPos[i * 3] = Math.sin(phi) * Math.cos(theta) * 260;
-            starPos[i * 3 + 1] = Math.cos(phi) * 220 + 20;
-            starPos[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * 260;
-        }
-        starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-        const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, fog: false }));
-        stars.visible = false; scene.add(stars);
-
-        const flashlight = new THREE.SpotLight(0xfffbeb, 0, 45, Math.PI / 5, 0.35, 1);
-        flashlight.target.position.set(0, 0, -10); camera.add(flashlight); camera.add(flashlight.target);
-        const handGroup = new THREE.Group(); handGroup.position.set(0.32, -0.25, -0.5); camera.add(handGroup);
-        const gravModel = new THREE.Group();
-        const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.3 });
-        const orangePaint = new THREE.MeshStandardMaterial({ color: 0xea580c, metalness: 0.35, roughness: 0.4 });
-        const glowCyan = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
-
-        const gRear = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.072, 0.22, 16), darkMetal); gRear.rotation.x = Math.PI / 2; gRear.position.z = 0.08;
-        const gGrip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.15, 0.07), darkMetal); gGrip.position.set(0, -0.1, 0.11); gGrip.rotation.x = 0.32;
-        const gForeGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.11, 10), orangePaint); gForeGrip.position.set(0, -0.09, -0.08); gForeGrip.rotation.x = -0.2;
-        const gMid = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.055, 0.18, 16), orangePaint); gMid.rotation.x = Math.PI / 2; gMid.position.z = -0.1;
-        const gCore = new THREE.Mesh(new THREE.SphereGeometry(0.048, 16, 16), glowCyan); gCore.position.z = -0.21;
-        const gRing = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 10, 20), darkMetal); gRing.position.z = -0.19;
-        const clawGroup = new THREE.Group(); clawGroup.position.z = -0.21;
-        for (let i = 0; i < 3; i++) {
-            const arm = new THREE.Group(); arm.rotation.z = (i / 3) * Math.PI * 2;
-            const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.014, 0.12, 8), darkMetal); seg1.position.set(0.075, 0, -0.04); seg1.rotation.set(Math.PI / 2.4, 0, -0.35);
-            const seg2 = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.09, 8), orangePaint); seg2.position.set(0.055, 0, -0.12); seg2.rotation.set(-Math.PI / 2.2, 0, 0.3);
-            arm.add(seg1, seg2); clawGroup.add(arm);
-        }
-        gravModel.add(gRear, gGrip, gForeGrip, gMid, gCore, gRing, clawGroup); handGroup.add(gravModel);
-
-        const toolModel = new THREE.Group();
-        const tBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.052, 0.32, 16), new THREE.MeshStandardMaterial({ color: 0x2563eb, metalness: 0.4, roughness: 0.35 }));
-        tBody.rotation.x = Math.PI / 2;
-        const tGrip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.16, 0.075), darkMetal); tGrip.position.set(0, -0.08, 0.09); tGrip.rotation.x = 0.28;
-        const tCoil1 = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.011, 10, 18), new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.2 })); tCoil1.position.z = -0.08;
-        const tCoil2 = tCoil1.clone(); tCoil2.position.z = -0.13;
-        const tBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.026, 0.18, 12), darkMetal); tBarrel.rotation.x = Math.PI / 2; tBarrel.position.z = -0.24;
-        const tTip = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfacc15 })); tTip.position.z = -0.33;
-        const tMount = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.035, 0.025), darkMetal); tMount.position.set(0, 0.048, 0.04);
-        const tFrame = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.054, 0.012), darkMetal); tFrame.position.set(0, 0.068, 0.04); tFrame.rotation.x = -0.45;
-        const tScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.074, 0.044), new THREE.MeshBasicMaterial({ color: 0x38bdf8 })); tScreen.position.z = 0.007; tFrame.add(tScreen);
-        toolModel.add(tBody, tGrip, tCoil1, tCoil2, tBarrel, tTip, tMount, tFrame); toolModel.visible = false; handGroup.add(toolModel);
-
-        const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -22, 0) });
-        const defMat = new CANNON.Material('def'), plrMat = new CANNON.Material('plr');
-        world.addContactMaterial(new CANNON.ContactMaterial(defMat, defMat, { friction: 0.75, restitution: 0.2 }));
-        world.addContactMaterial(new CANNON.ContactMaterial(plrMat, defMat, { friction: 0.05, restitution: 0 }));
-
-        const c = document.createElement('canvas'); c.width = c.height = 256; const ctx = c.getContext('2d');
-        ctx.fillStyle = '#5a636e'; ctx.fillRect(0, 0, 256, 256); ctx.fillStyle = '#4c545e'; ctx.fillRect(0, 0, 128, 128); ctx.fillRect(128, 128, 128, 128);
-        const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(50, 50);
-
-        function addBox(w, h, d, x, y, z, color, rx = 0, grid = false) {
-            const mat = grid ? new THREE.MeshStandardMaterial({ map: tex }) : new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
-            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-            mesh.position.set(x, y, z); mesh.rotation.x = rx; mesh.receiveShadow = mesh.castShadow = !grid; scene.add(mesh);
-            const body = new CANNON.Body({ mass: 0, material: defMat, shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)), position: new CANNON.Vec3(x, y, z) });
-            body.quaternion.setFromEuler(rx, 0, 0); world.addBody(body);
-        }
-        addBox(160, 2, 160, 0, -1, 0, 0xffffff, 0, true);
-        addBox(160, 6, 2, 0, 3, -80, 0x64748b); addBox(160, 6, 2, 0, 3, 80, 0x64748b);
-        addBox(2, 6, 160, -80, 3, 0, 0x64748b); addBox(2, 6, 160, 80, 3, 0, 0x64748b);
-        addBox(10, 0.6, 14, -22, 1.8, -15, 0xd97706, 0.28); addBox(12, 3.6, 12, -22, 1.8, -27, 0x475569);
-        addBox(8, 0.6, 12, 24, 1.5, -10, 0x0284c7, 0.25);
-        addBox(2, 8, 2, 14, 4, 22, 0x94a3b8); addBox(2, 8, 2, 24, 4, 22, 0x94a3b8); addBox(14, 1.5, 3, 19, 8.5, 22, 0x64748b);
-        [[-35, 25], [38, 32], [-42, -35]].forEach(([tx, tz]) => {
-            addBox(1.2, 5, 1.2, tx, 2.5, tz, 0x78350f);
-            const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(3.5), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
-            crown.position.set(tx, 6.5, tz); crown.castShadow = true; scene.add(crown);
-        });
-        const bCan = document.createElement('canvas'); bCan.width = bCan.height = 256; const bCtx = bCan.getContext('2d');
-        bCtx.fillStyle = '#dc2626'; bCtx.fillRect(0, 0, 256, 256);
-        bCtx.fillStyle = '#1e293b'; bCtx.fillRect(0, 50, 256, 16); bCtx.fillRect(0, 190, 256, 16);
-        bCtx.fillStyle = '#facc15'; bCtx.beginPath(); bCtx.moveTo(128, 82); bCtx.lineTo(168, 158); bCtx.lineTo(88, 158); bCtx.fill();
-        bCtx.fillStyle = '#000'; bCtx.font = 'bold 42px sans-serif'; bCtx.textAlign = 'center'; bCtx.fillText('!', 128, 148);
-        const barrelTex = new THREE.CanvasTexture(bCan);
-
-        const objects = [], meshMap = new Map(), constraints = [], thrusters = [], wheels = [], explosions = [];
-        function makeProp(geo, shape, pos, mass, color, extra = {}) {
-            const mesh = extra.customMesh || new THREE.Mesh(geo, extra.customMat || new THREE.MeshStandardMaterial({ color, roughness: 0.45 }));
-            mesh.castShadow = mesh.receiveShadow = true; mesh.position.copy(pos); scene.add(mesh);
-            const body = new CANNON.Body({ mass, material: defMat, shape, position: new CANNON.Vec3(pos.x, pos.y, pos.z), angularDamping: 0.25, linearDamping: 0.08 });
-            world.addBody(body);
-            const item = { mesh, body, origMass: mass, frozen: false, halfH: extra.halfH || 0.6, ...extra };
-            objects.push(item); meshMap.set(mesh, item);
-            let lastHit = 0;
-            body.addEventListener('collide', (e) => {
-                const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
-                if (item.isBarrel && v > 8.5 && !item.exploded) explode(item);
-                if (item.isTrampoline) {
-                    const other = e.contact.bi === body ? e.contact.bj : e.contact.bi;
-                    if (other.mass > 0) { other.velocity.y = 19; sfx.bounce(); }
-                }
-                if (v > 2.2 && performance.now() - lastHit > 90) { lastHit = performance.now(); sfx.hit(v); }
-            });
-            return item;
-        }
-
-        function explode(barrel) {
-            barrel.exploded = true; sfx.boom();
-            const p = barrel.body.position.clone();
-            const flash = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 16), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.9 }));
-            flash.position.set(p.x, p.y, p.z); scene.add(flash); explosions.push({ mesh: flash, t: 0 });
-            removeObject(barrel);
-            [...objects.map(o => o.body), player].forEach(b => {
-                if (b.mass === 0) return;
-                const diff = b.position.vsub(p), d = diff.length();
-                if (d < 15 && d > 0.01) { diff.normalize(); const f = (1 - d / 15) * 36; b.wakeUp(); b.velocity.vadd(diff.scale(f), b.velocity); b.velocity.y += 9; }
-            });
-        }
-
-        function spawnObject(type, pos, playSnd = false) {
-            const col = new THREE.Color(`hsl(${Math.random() * 360}, 70%, 55%)`);
-            if (type === 'cube') makeProp(new THREE.BoxGeometry(1.2, 1.2, 1.2), new CANNON.Box(new CANNON.Vec3(0.6, 0.6, 0.6)), pos, 28, col, { halfH: 0.6 });
-            if (type === 'big_cube') makeProp(new THREE.BoxGeometry(2.4, 2.4, 2.4), new CANNON.Box(new CANNON.Vec3(1.2, 1.2, 1.2)), pos, 180, col, { halfH: 1.2 });
-            if (type === 'sphere') makeProp(new THREE.SphereGeometry(0.75, 20, 20), new CANNON.Sphere(0.75), pos, 20, col, { halfH: 0.75 });
-            if (type === 'cylinder') makeProp(new THREE.CylinderGeometry(0.65, 0.65, 1.6, 20), new CANNON.Cylinder(0.65, 0.65, 1.6, 20), pos, 32, col, { halfH: 0.8 });
-            if (type === 'plank') makeProp(new THREE.BoxGeometry(3.6, 0.28, 1.1), new CANNON.Box(new CANNON.Vec3(1.8, 0.14, 0.55)), pos, 30, col, { halfH: 0.25 });
-            if (type === 'barrel') makeProp(new THREE.CylinderGeometry(0.55, 0.55, 1.45, 20), new CANNON.Cylinder(0.55, 0.55, 1.45, 20), pos, 26, 0xdc2626, { isBarrel: true, halfH: 0.75, customMat: new THREE.MeshStandardMaterial({ map: barrelTex, roughness: 0.4 }) });
-            if (type === 'trampoline') makeProp(new THREE.CylinderGeometry(1.7, 1.8, 0.3, 24), new CANNON.Cylinder(1.7, 1.8, 0.3, 24), pos, 85, 0x9333ea, { isTrampoline: true, halfH: 0.2 });
-                        if (type === 'ragdoll') {
-                const parts = [], grp = { parts, standing: false };
-                const addPart = (g, s, off, m, col, hh) => {
-                    const it = makeProp(g, s, pos.clone().add(new THREE.Vector3(...off)), m, col, { halfH: hh, ragdoll: grp, relOff: off });
-                    it.body.angularDamping = 0.65; parts.push(it); return it;
-                };
-                const head = addPart(new THREE.SphereGeometry(0.24, 14, 14), new CANNON.Sphere(0.24), [0, 1.15, 0], 5, 0xfde047, 0.25);
-                const chest = addPart(new THREE.BoxGeometry(0.52, 0.65, 0.28), new CANNON.Box(new CANNON.Vec3(0.26, 0.32, 0.14)), [0, 0.55, 0], 16, 0x2563eb, 0.35);
-                const pelvis = addPart(new THREE.BoxGeometry(0.46, 0.3, 0.26), new CANNON.Box(new CANNON.Vec3(0.23, 0.15, 0.13)), [0, 0.05, 0], 14, 0x1e293b, 0.2);
-                const armL = addPart(new THREE.CylinderGeometry(0.08, 0.07, 0.65, 8), new CANNON.Cylinder(0.08, 0.07, 0.65, 8), [-0.38, 0.55, 0], 4, 0xfde047, 0.35);
-                const armR = addPart(new THREE.CylinderGeometry(0.08, 0.07, 0.65, 8), new CANNON.Cylinder(0.08, 0.07, 0.65, 8), [0.38, 0.55, 0], 4, 0xfde047, 0.35);
-                const legL = addPart(new THREE.CylinderGeometry(0.09, 0.08, 0.78, 8), new CANNON.Cylinder(0.09, 0.08, 0.78, 8), [-0.14, -0.52, 0], 7, 0x334155, 0.4);
-                const legR = addPart(new THREE.CylinderGeometry(0.09, 0.08, 0.78, 8), new CANNON.Cylinder(0.09, 0.08, 0.78, 8), [0.14, -0.52, 0], 7, 0x334155, 0.4);
-                const addCone = (b1, p1, b2, p2) => {
-                    const c = new CANNON.ConeTwistConstraint(b1, b2, { pivotA: new CANNON.Vec3(...p1), pivotB: new CANNON.Vec3(...p2), axisA: CANNON.Vec3.UNIT_Y, axisB: CANNON.Vec3.UNIT_Y, angle: 0.55, twistAngle: 0.45 });
-                    world.addConstraint(c); constraints.push({ b1, b2, c });
-                };
-                addCone(head.body, [0, -0.26, 0], chest.body, [0, 0.35, 0]);
-                addCone(chest.body, [0, -0.34, 0], pelvis.body, [0, 0.17, 0]);
-                [[chest.body, [-0.32, 0.26, 0], armL.body, [0, 0.3, 0]], [chest.body, [0.32, 0.26, 0], armR.body, [0, 0.3, 0]],
-                 [pelvis.body, [-0.14, -0.16, 0], legL.body, [0, 0.38, 0]], [pelvis.body, [0.14, -0.16, 0], legR.body, [0, 0.38, 0]]
-                ].forEach(([b1, p1, b2, p2]) => { const c = new CANNON.PointToPointConstraint(b1, new CANNON.Vec3(...p1), b2, new CANNON.Vec3(...p2)); world.addConstraint(c); constraints.push({ b1, b2, c }); });
-            }
-            if (playSnd) sfx.spawn();
-        }
-        ['cube', 'big_cube', 'sphere', 'cylinder', 'plank', 'barrel'].forEach((t, i) => {
-            for (let j = 0; j < 2; j++) { const a = ((i * 2 + j) / 12) * Math.PI * 2; spawnObject(t, new THREE.Vector3(Math.cos(a) * 11, 2.5, Math.sin(a) * 11)); }
+        const wMeshes = vehicle.wheelInfos.map(() => {
+            const g = new THREE.Group(), t = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.32, 18), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+            const r = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.34, 12), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8 }));
+            t.rotation.z = r.rotation.z = Math.PI / 2; g.add(t, r); scene.add(g); return g;
         });
 
-        const controls = new PointerLockControls(camera, document.body);
-        const player = new CANNON.Body({ mass: 75, material: plrMat, fixedRotation: true, position: new CANNON.Vec3(0, 3, 14) });
-        player.addShape(new CANNON.Sphere(0.5), new CANNON.Vec3(0, 0.5, 0)); player.addShape(new CANNON.Sphere(0.5), new CANNON.Vec3(0, 1.25, 0));
-        world.addBody(player);
-        let canJump = false, groundNormal = new CANNON.Vec3(0, 1, 0), grabbed = null, noclip = false, skyIdx = 0, wasGrounded = false;
-        player.addEventListener('collide', (e) => {
-            const n = e.contact.bi.id === player.id ? e.contact.ni.negate() : e.contact.ni;
-            const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
-            if (!wasGrounded && impact > 4.5 && n.y > 0.5) sfx.land(impact);
-            if (n.y > 0.5) { canJump = true; groundNormal.copy(n); }
-        });
-        let activeWeapon = 1, toolMode = 0, firstBody = null, firstLocal = null, holdDist = 4, laserTimer = 0, menuOpen = false, bobTimer = 0;
-                const toolNames = ['Верёвка', 'Сварка', 'Трастер [T]', 'Трастер [G]', 'Колесо [↑↓]', 'Стойка / Рэгдолл'];
-        const toolEl = document.getElementById('tool-menu');
-        document.querySelectorAll('.tool-pick').forEach(b => b.onclick = () => {
-            toolMode = Number(b.dataset.mode); modeLbl.textContent = toolNames[toolMode]; firstBody = null;
-            updateHints(); sfx.tool(); menuOpen = false; toolEl.style.display = 'none'; controls.lock();
-        });
-        const slot1 = document.getElementById('slot-1'), slot2 = document.getElementById('slot-2'), modeLbl = document.getElementById('tool-mode-lbl');
-        const hintEl = document.getElementById('weapon-hint'), crossEl = document.getElementById('crosshair'), pauseEl = document.getElementById('pause'), spawnEl = document.getElementById('spawn-menu');
-        const keys = {}, ray = new THREE.Raycaster(), beam = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x00e5ff }));
-        const toolLaser = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xfacc15 }));
-        beam.visible = toolLaser.visible = false; scene.add(beam, toolLaser);
-
-        function updateHints() {
-            hintEl.innerHTML = activeWeapon === 1
-                ? '<span class="key">ЛКМ</span> Держать | <span class="key">ПКМ</span> Бросить | <span class="key">R</span> Фриз | <span class="key">E+Мышь</span> Вращать'
-                : `<span class="key">C</span> Режим (${toolNames[toolMode]}) | <span class="key">ЛКМ</span> Применить | <span class="key">ПКМ</span> Удалить | <span class="key">T / G</span> Тяга | <span class="key">↑↓</span> Колёса`;
-        }
-        function setWeapon(num) {
-            if (activeWeapon === num) return; release(true); firstBody = null; activeWeapon = num;
-            gravModel.visible = num === 1; toolModel.visible = num === 2; slot1.classList.toggle('active', num === 1); slot2.classList.toggle('active', num === 2);
-            crossEl.classList.toggle('tool', num === 2); updateHints(); playTone(320 + num * 110, 480 + num * 110, 0.08, 'sine', 0.08);
-        }
-        function removeObject(item) {
-            for (let i = constraints.length - 1; i >= 0; i--) if (constraints[i].b1 === item.body || constraints[i].b2 === item.body) {
-                world.removeConstraint(constraints[i].c); if (constraints[i].line) scene.remove(constraints[i].line); constraints.splice(i, 1);
-            }
-            for (let i = thrusters.length - 1; i >= 0; i--) if (thrusters[i].body === item.body) { item.mesh.remove(thrusters[i].mesh); thrusters.splice(i, 1); }
-            for (let i = wheels.length - 1; i >= 0; i--) if (wheels[i].chassis === item.body || wheels[i].wheelBody === item.body) {
-                world.removeConstraint(wheels[i].c); wheels.splice(i, 1);
-            }
-            world.removeBody(item.body); scene.remove(item.mesh); meshMap.delete(item.mesh);
-            const idx = objects.indexOf(item); if (idx > -1) objects.splice(idx, 1);
-        }
-
-        document.getElementById('play-btn').onclick = () => { if (audioCtx.state === 'suspended') audioCtx.resume(); controls.lock(); };
-        controls.addEventListener('lock', () => { pauseEl.style.display = spawnEl.style.display = 'none'; toolEl.style.display = 'none'; menuOpen = false; });
-        controls.addEventListener('unlock', () => { release(); document.body.style.cursor = 'auto'; if (!menuOpen) pauseEl.style.display = 'flex'; });
-        const forceUnlock = () => { if (document.pointerLockElement) document.exitPointerLock(); document.body.style.cursor = 'auto'; };
-        addEventListener('beforeunload', forceUnlock); addEventListener('pagehide', forceUnlock); addEventListener('blur', forceUnlock);
-        document.addEventListener('visibilitychange', () => { if (document.hidden) forceUnlock(); });
-
-        function toggleMenu() {
-            if (!controls.isLocked && !menuOpen) return; menuOpen = !menuOpen;
-            if (menuOpen) { release(); spawnEl.style.display = 'flex'; controls.unlock(); } else { spawnEl.style.display = 'none'; controls.lock(); }
-        }
-        document.querySelectorAll('.spawn-item').forEach(b => b.onclick = () => {
-            const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
-            const p = camera.position.clone().add(dir.multiplyScalar(4.2));
-            if (p.y < 1.35) p.y = 1.35;
-            spawnObject(b.dataset.type, p, true); menuOpen = false; spawnEl.style.display = 'none'; controls.lock();
-        });
-        document.getElementById('btn-noclip').onclick = (e) => {
-            noclip = !noclip; player.collisionResponse = !noclip; player.mass = noclip ? 0 : 75; player.updateMassProperties(); player.velocity.set(0, 0, 0);
-            e.target.textContent = `🕊️ Полёт: ${noclip ? 'Вкл' : 'Выкл'}`; sfx.tool();
-        };
-        document.getElementById('btn-clear').onclick = () => {
-            [...objects].forEach(removeObject); firstBody = null; sfx.remove(); menuOpen = false; spawnEl.style.display = 'none'; controls.lock();
-        };
-        const skies = [
-            { name: 'День', bg: 0x87CEEB, fog: 0x87CEEB, hemi: 0.75, sunCol: 0xfff5e4, sunInt: 1.3, clouds: true, stars: false },
-            { name: 'Закат', bg: 0x4a3b5c, fog: 0xd98a7c, hemi: 0.55, sunCol: 0xffb38a, sunInt: 1.05, clouds: true, stars: false },
-            { name: 'Ночь', bg: 0x090d16, fog: 0x090d16, hemi: 0.16, sunCol: 0x93c5fd, sunInt: 0.18, clouds: false, stars: true }
-        ];
-        document.getElementById('btn-sky').onclick = (e) => {
-            skyIdx = (skyIdx + 1) % 3; const s = skies[skyIdx];
-            scene.background.setHex(s.bg); scene.fog.color.setHex(s.fog); hemi.intensity = s.hemi; sun.color.setHex(s.sunCol); sun.intensity = s.sunInt;
-            clouds.visible = s.clouds; stars.visible = s.stars; cloudMat.color.setHex(skyIdx === 1 ? 0xffd1b3 : 0xffffff);
-            e.target.textContent = `🌓 Небо: ${s.name}`; sfx.tool();
-        };
-        function release(silent = false) {
-            if (grabbed) { grabbed.body.angularDamping = 0.25; grabbed = null; if (!silent) sfx.drop(); }
-            controls.isLocked = Boolean(document.pointerLockElement);
-            beam.visible = false; crossEl.classList.remove('active');
-        }
-        function buildThrusterMesh(key) {
-            const grp = new THREE.Group();
-            const col = key === 'KeyT' ? 0xdc2626 : 0x2563eb;
-            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.24, 14), new THREE.MeshStandardMaterial({ color: col, metalness: 0.6, roughness: 0.3 }));
-            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.015, 8, 16), new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.8 })); ring.rotation.x = Math.PI / 2; ring.position.y = -0.05;
-            const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.15, 0.14, 14), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85 })); nozzle.position.y = 0.16;
-            const flame = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.55, 12), new THREE.MeshBasicMaterial({ color: key === 'KeyT' ? 0xf97316 : 0x38bdf8, transparent: true, opacity: 0.85 }));
-            const core = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.32, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a })); core.position.y = -0.08;
-            flame.add(core); flame.position.y = 0.45; flame.visible = false;
-            grp.add(body, ring, nozzle, flame);
-            return { grp, flame };
-        }
-        function buildWheelMesh() {
-            const grp = new THREE.Group();
-            const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.34, 20), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 }));
-            const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.36, 14), new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.7 }));
-            const hub = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.38, 0.1), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
-            grp.add(tire, rim, hub);
-            return grp;
-        }
-                onkeydown = (e) => {
-            if (e.code === 'KeyQ') return toggleMenu();
-            if (e.code === 'Digit1') return setWeapon(1);
-            if (e.code === 'Digit2') return setWeapon(2);
-            if (e.code === 'KeyF') { flashlight.intensity = flashlight.intensity > 0 ? 0 : 3.5; playTone(600, 800, 0.05, 'sine', 0.08); }
-            if (e.code === 'KeyV') document.getElementById('btn-noclip').click();
-            if (e.code === 'KeyX') { for (let i = constraints.length - 1; i >= 0; i--) { world.removeConstraint(constraints[i].c); if (constraints[i].line) scene.remove(constraints[i].line); constraints.splice(i, 1); } firstBody = null; sfx.remove(); }
-                        if (e.code === 'KeyC') {
-                if (activeWeapon !== 2) setWeapon(2);
-                if (!controls.isLocked && !menuOpen) return;
-                menuOpen = !menuOpen;
-                if (menuOpen) { release(); toolEl.style.display = 'flex'; controls.unlock(); }
-                else { toolEl.style.display = 'none'; controls.lock(); }
-                return;
-            }
-            if (e.code === 'KeyR' && grabbed) {
-                const b = grabbed.body; b.mass = 0; b.type = CANNON.Body.STATIC; b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.updateMassProperties();
-                grabbed.frozen = true; sfx.freeze(); release(true);
-            }
-            if (e.code === 'KeyE' && grabbed) controls.isLocked = false;
+        const keys = {}; let camMode = 0, nitro = 100, night = false;
+        const speedEl = document.getElementById('speed-val'), nitroEl = document.getElementById('nitro-bar');
+        onkeydown = (e) => {
             keys[e.code] = true;
-            if (e.code === 'Space' && document.pointerLockElement && canJump && !noclip) { player.velocity.y = 9.8; canJump = false; sfx.jump(); }
-        };
-        onkeyup = (e) => { keys[e.code] = false; if (e.code === 'KeyE') controls.isLocked = Boolean(document.pointerLockElement); };
-        oncontextmenu = (e) => e.preventDefault();
-        onmousemove = (e) => {
-            if (grabbed && keys.KeyE && document.pointerLockElement) {
-                const q = new CANNON.Quaternion(); q.setFromEuler(-e.movementY * 0.012, -e.movementX * 0.012, 0);
-                grabbed.body.quaternion = q.mult(grabbed.body.quaternion);
+            if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
+            if (e.code === 'KeyN') {
+                night = !night; const bg = night ? 0x090d16 : 0x87CEEB;
+                scene.background.setHex(bg); scene.fog.color.setHex(bg); hemi.intensity = night ? 0.18 : 0.8; sun.intensity = night ? 0.15 : 1.35; spotL.intensity = spotR.intensity = night ? 4.5 : 0;
+            }
+            if (e.code === 'KeyR') {
+                chassis.position.y += 2.2; const eu = new CANNON.Vec3(); chassis.quaternion.toEuler(eu);
+                chassis.quaternion.setFromEuler(0, eu.y, 0); chassis.velocity.set(0, 0, 0); chassis.angularVelocity.set(0, 0, 0);
             }
         };
-        onmousedown = (e) => {
-            if (!document.pointerLockElement) return; ray.setFromCamera(new THREE.Vector2(0, 0), camera);
-            const hits = ray.intersectObjects(objects.map(o => o.mesh)), hit = hits.length && hits[0].distance < 22 ? hits[0] : null;
-            if (activeWeapon === 1) {
-                if (e.button === 0 && hit && hit.distance < 16) {
-                    const item = meshMap.get(hit.object);
-                    if (item.frozen) { item.body.type = CANNON.Body.DYNAMIC; item.body.mass = item.origMass; item.body.updateMassProperties(); item.frozen = false; }
-                    grabbed = item; holdDist = Math.max(2.5, Math.min(hit.distance, 7)); grabbed.body.angularDamping = 0.92; beam.visible = true; crossEl.classList.add('active'); sfx.grab();
-                } else if (e.button === 2 && grabbed) {
-                    const body = grabbed.body, dir = new THREE.Vector3(); camera.getWorldDirection(dir); release(true);
-                    const throwSpd = Math.min(24, 900 / Math.max(25, body.mass)); body.velocity.set(dir.x * throwSpd, dir.y * throwSpd + 3, dir.z * throwSpd); sfx.punt();
-                }
-            } else if (activeWeapon === 2 && hit) {
-                const item = meshMap.get(hit.object), tip = new THREE.Vector3(); tTip.getWorldPosition(tip);
-                toolLaser.geometry.setFromPoints([tip, hit.point]); toolLaser.visible = true; laserTimer = 0.12; handGroup.position.z = -0.42;
-                if (e.button === 0) {
-                    if (toolMode === 0 || toolMode === 1) {
-                        toolMode === 1 ? sfx.weld() : sfx.tool();
-                        if (!firstBody) { firstBody = item.body; firstLocal = item.body.pointToLocalFrame(new CANNON.Vec3(hit.point.x, hit.point.y, hit.point.z)); }
-                        else if (firstBody !== item.body) {
-                            const local2 = item.body.pointToLocalFrame(new CANNON.Vec3(hit.point.x, hit.point.y, hit.point.z));
-                            const c = toolMode === 0 ? new CANNON.DistanceConstraint(firstBody, item.body, Math.max(1.5, firstBody.position.distanceTo(item.body.position))) : new CANNON.LockConstraint(firstBody, item.body);
-                            world.addConstraint(c);
-                            const line = toolMode === 0 ? new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xfacc15 })) : null;
-                            if (line) scene.add(line);
-                            constraints.push({ b1: firstBody, l1: firstLocal, b2: item.body, l2: local2, c, line }); firstBody = null;
-                        }
-                    } else if (toolMode === 2 || toolMode === 3) {
-                        sfx.tool(); const k = toolMode === 2 ? 'KeyT' : 'KeyG'; const { grp, flame } = buildThrusterMesh(k);
-                        const n = hit.face.normal.clone().transformDirection(item.mesh.matrixWorld).normalize();
-                        grp.position.copy(item.mesh.worldToLocal(hit.point.clone().addScaledVector(n, 0.11)));
-                        grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n.clone().applyQuaternion(item.mesh.quaternion.clone().invert()));
-                        item.mesh.add(grp);
-                        const lDir = item.body.quaternion.inverse().vmult(new CANNON.Vec3(-n.x, -n.y, -n.z));
-                        thrusters.push({ body: item.body, mesh: grp, flame, key: k, localPos: new CANNON.Vec3(grp.position.x, grp.position.y, grp.position.z), localDir: lDir });
-                    } else if (toolMode === 4) {
-                        sfx.wheel(); const n = hit.face.normal.clone().transformDirection(item.mesh.matrixWorld).normalize();
-                        const wPos = hit.point.clone().addScaledVector(n, 0.22);
-                        const wItem = makeProp(null, new CANNON.Cylinder(0.55, 0.55, 0.34, 16), wPos, 18, 0, { halfH: 0.55, customMesh: buildWheelMesh() });
-                        wItem.body.quaternion.setFromVectors(new CANNON.Vec3(0, 1, 0), new CANNON.Vec3(n.x, n.y, n.z));
-                        const pivotA = item.body.pointToLocalFrame(new CANNON.Vec3(wPos.x, wPos.y, wPos.z));
-                        const axisA = item.body.quaternion.inverse().vmult(new CANNON.Vec3(n.x, n.y, n.z));
-                        const sideSign = (axisA.x + axisA.z) >= 0 ? 1 : -1;
-                        const hc = new CANNON.HingeConstraint(item.body, wItem.body, { pivotA, axisA, pivotB: new CANNON.Vec3(0, 0, 0), axisB: new CANNON.Vec3(0, 1, 0), collideConnected: false });
-                         world.addConstraint(hc); wheels.push({ chassis: item.body, wheelBody: wItem.body, c: hc, sign: sideSign });
-                    } else if (toolMode === 5 && item.ragdoll) {
-                        const rg = item.ragdoll; rg.standing = !rg.standing; sfx.freeze();
-                        const basePos = rg.parts[2].body.position;
-                        const groundY = Math.max(0.92, basePos.y);
-                        rg.parts.forEach(p => {
-                            if (rg.standing) {
-                                p.body.type = CANNON.Body.STATIC; p.body.mass = 0; p.body.updateMassProperties();
-                                p.body.position.set(basePos.x + p.relOff[0], groundY + p.relOff[1], basePos.z + p.relOff[2]);
-                                p.body.quaternion.set(0, 0, 0, 1); p.body.velocity.set(0, 0, 0); p.body.angularVelocity.set(0, 0, 0);
-                            } else {
-                                p.body.type = CANNON.Body.DYNAMIC; p.body.mass = p.origMass; p.body.updateMassProperties(); p.body.wakeUp();
-                            }
-                        });
-                    }
-                } else if (e.button === 2) { if (firstBody === item.body) firstBody = null; removeObject(item); sfx.remove(); }
-            }
-        };
-        onmouseup = (e) => { if (e.button === 0 && activeWeapon === 1) release(); };
-        onwheel = (e) => { if (grabbed) holdDist = Math.max(2.2, Math.min(holdDist - e.deltaY * 0.003, 10)); else if (document.pointerLockElement) setWeapon(activeWeapon === 1 ? 2 : 1); };
-        const clock = new THREE.Clock(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
+        onkeyup = (e) => { keys[e.code] = false; };
+
+        const clock = new THREE.Clock(), camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
         function animate() {
-            requestAnimationFrame(animate); const dt = Math.min(clock.getDelta(), 0.05); let isSprinting = false, moving = false;
-            if (laserTimer > 0 && (laserTimer -= dt) <= 0) toolLaser.visible = false;
-            if (grabbed) clawGroup.rotation.z += 5 * dt;
-            if (clouds.visible) clouds.children.forEach(cl => { cl.position.x += 1.4 * dt; if (cl.position.x > 140) cl.position.x = -140; });
+            requestAnimationFrame(animate); const dt = Math.min(clock.getDelta(), 0.05);
+            const fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+            const steer = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0);
+            const hb = Boolean(keys.Space), boost = Boolean((keys.ShiftLeft || keys.ShiftRight) && nitro > 2 && fwd > 0);
 
-            if (document.pointerLockElement) {
-                camera.getWorldDirection(fwd); if (!noclip) { fwd.y = 0; fwd.normalize(); }
-                right.crossVectors(fwd, camera.up).normalize(); move.set(0, 0, 0);
-                if (keys.KeyW) move.add(fwd); if (keys.KeyS) move.sub(fwd); if (keys.KeyD) move.add(right); if (keys.KeyA) move.sub(right);
-                if (noclip && keys.Space) move.y += 1;
-                moving = move.lengthSq() > 0; if (moving) move.normalize();
-                isSprinting = moving && (keys.ShiftLeft || keys.ShiftRight); const spd = isSprinting ? (noclip ? 22 : 11) : (noclip ? 12 : 7.5);
-                if (noclip) player.position.vadd(new CANNON.Vec3(move.x * spd * dt, move.y * spd * dt, move.z * spd * dt), player.position);
-                else if (moving) { player.velocity.x = move.x * spd; player.velocity.z = move.z * spd; }
-                else if (canJump) { player.velocity.x = 0; player.velocity.z = 0; player.force.y += 22 * player.mass * (1 - groundNormal.y); }
-                if (!noclip && moving && canJump) {
-                    const prevBob = bobTimer; bobTimer += dt * (isSprinting ? 14 : 9);
-                    if (Math.floor(bobTimer / Math.PI) > Math.floor(prevBob / Math.PI)) sfx.step(isSprinting);
-                }
-            } else if (!noclip) { player.velocity.x *= 0.85; player.velocity.z *= 0.85; }
+            if (boost) { nitro = Math.max(0, nitro - 32 * dt); const fv = new CANNON.Vec3(0, 0, 1); chassis.quaternion.vmult(fv, fv); chassis.applyForce(fv.scale(6800), chassis.position); }
+            else nitro = Math.min(100, nitro + 14 * dt);
+            nitroEl.style.width = nitro + '%';
 
-            const targetFov = isSprinting ? 85 : 75;
-            if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov += (targetFov - camera.fov) * 8 * dt; camera.updateProjectionMatrix(); }
+            vehicle.setSteeringValue(steer * 0.52, 0); vehicle.setSteeringValue(steer * 0.52, 1);
+            const f = fwd * (boost ? 4900 : 3400); vehicle.applyEngineForce(f, 2); vehicle.applyEngineForce(f, 3);
+            vehicle.setBrake(hb ? 90 : 0, 2); vehicle.setBrake(hb ? 90 : 0, 3);
+            vehicle.setBrake(!hb && fwd === 0 ? 12 : 0, 0); vehicle.setBrake(!hb && fwd === 0 ? 12 : 0, 1);
+            vehicle.wheelInfos[2].frictionSlip = vehicle.wheelInfos[3].frictionSlip = hb ? 0.85 : 2.6;
+            tailMat.color.setHex(fwd < 0 || hb ? 0xff1e1e : 0x7f1d1d);
 
-            if (grabbed) {
-                const dir = new THREE.Vector3(); camera.getWorldDirection(dir); const target = camera.position.clone().add(dir.multiplyScalar(holdDist));
-                const minY = grabbed.halfH + 0.06; if (target.y < minY) target.y = minY; grabbed.body.wakeUp();
-                const pull = Math.max(8, Math.min(18, 450 / Math.max(20, grabbed.body.mass)));
-                grabbed.body.velocity.set((target.x - grabbed.body.position.x) * pull, (target.y - grabbed.body.position.y) * pull, (target.z - grabbed.body.position.z) * pull);
-                const tip = new THREE.Vector3(); gCore.getWorldPosition(tip); beam.geometry.setFromPoints([tip, grabbed.mesh.position]);
-            }
-            let anyThrust = false;
-            for (const tr of thrusters) {
-                const on = Boolean(document.pointerLockElement && keys[tr.key]);
-                tr.flame.visible = on;
-                if (on) { anyThrust = true; tr.body.wakeUp(); tr.body.applyLocalForce(new CANNON.Vec3(tr.localDir.x * 1600, tr.localDir.y * 1600, tr.localDir.z * 1600), tr.localPos); }
-            }
-            jetGain.gain.setTargetAtTime(anyThrust ? 0.22 : 0, audioCtx.currentTime, 0.05);
-
-            const wDir = (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0);
-            for (const w of wheels) {
-                if (wDir !== 0) { w.c.enableMotor(); w.c.setMotorSpeed(wDir * w.sign * 14); w.c.setMotorMaxForce(320); w.wheelBody.wakeUp(); }
-                else w.c.disableMotor();
-            }
-
-            for (let i = explosions.length - 1; i >= 0; i--) {
-                const ex = explosions[i]; ex.t += dt; ex.mesh.scale.setScalar(1 + ex.t * 28); ex.mesh.material.opacity = 1 - ex.t * 2.5;
-                if (ex.t > 0.4) { scene.remove(ex.mesh); explosions.splice(i, 1); }
-            }
-
-            wasGrounded = canJump;
             world.step(1 / 60, dt, 3);
-            if (player.velocity.y < -0.5) canJump = false;
+            carGrp.position.copy(chassis.position); carGrp.quaternion.copy(chassis.quaternion);
+            vehicle.wheelInfos.forEach((w, i) => { vehicle.updateWheelTransform(i); wMeshes[i].position.copy(w.worldTransform.position); wMeshes[i].quaternion.copy(w.worldTransform.quaternion); });
+            props.forEach(p => { p.mesh.position.copy(p.body.position); p.mesh.quaternion.copy(p.body.quaternion); });
 
-            const bobAmp = (!noclip && moving && wasGrounded) ? (isSprinting ? 0.095 : 0.04) : 0;
-            const bobY = Math.sin(bobTimer * 2) * bobAmp;
-            const bobX = Math.cos(bobTimer) * bobAmp * 0.75;
-            camera.position.set(player.position.x, player.position.y + 1.6 + bobY, player.position.z);
-            handGroup.position.x += (0.32 + bobX * 0.4 - handGroup.position.x) * 14 * dt;
-            handGroup.position.y += (-0.25 + bobY * 0.5 - handGroup.position.y) * 14 * dt;
-            handGroup.position.z += (-0.5 - handGroup.position.z) * 14 * dt;
+            const kmh = Math.round(chassis.velocity.length() * 3.6); speedEl.textContent = kmh;
+            if (started) { engOsc.frequency.setTargetAtTime(48 + (kmh % 45) * 1.8 + (boost ? 35 : 0), audioCtx.currentTime, 0.06); engGain.gain.setTargetAtTime(0.08 + Math.min(0.08, kmh * 0.0006), audioCtx.currentTime, 0.08); }
 
-            for (const r of constraints) if (r.line) { const p1 = r.b1.pointToWorldFrame(r.l1), p2 = r.b2.pointToWorldFrame(r.l2); r.line.geometry.setFromPoints([new THREE.Vector3(p1.x, p1.y, p1.z), new THREE.Vector3(p2.x, p2.y, p2.z)]); }
-            for (const o of objects) { o.mesh.position.copy(o.body.position); o.mesh.quaternion.copy(o.body.quaternion); if (!o.frozen && o.body.position.y < -25) { o.body.position.set(0, 8, 0); o.body.velocity.set(0, 0, 0); } }
+            const cp = carGrp.position, cq = carGrp.quaternion;
+            if (camMode === 0) { camPos.lerp(cp.clone().add(new THREE.Vector3(0, 3.4, -7.8).applyQuaternion(cq)), 8 * dt); camLook.lerp(cp.clone().add(new THREE.Vector3(0, 1.3, 4).applyQuaternion(cq)), 12 * dt); }
+            else if (camMode === 1) { camPos.lerp(cp.clone().add(new THREE.Vector3(0, 5.5, -13).applyQuaternion(cq)), 6 * dt); camLook.lerp(cp.clone().add(new THREE.Vector3(0, 1.5, 0)), 10 * dt); }
+            else { camPos.copy(cp.clone().add(new THREE.Vector3(0, 1.15, 0.35).applyQuaternion(cq))); camLook.copy(cp.clone().add(new THREE.Vector3(0, 1.1, 12).applyQuaternion(cq))); }
+            camera.position.copy(camPos); camera.lookAt(camLook);
             renderer.render(scene, camera);
         }
         onresize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); };
